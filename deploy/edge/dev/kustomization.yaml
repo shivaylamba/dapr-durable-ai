@@ -28,6 +28,9 @@ patches:
   - target: {kind: HTTPRoute, name: api}
     patch: |
       - {op: replace, path: /spec/parentRefs/0/sectionName, value: http}
+  - target: {kind: HTTPRoute, name: web}
+    patch: |
+      - {op: replace, path: /spec/parentRefs/0/sectionName, value: http}
   - target: {kind: HTTPRoute, name: keycloak}
     patch: |
       - {op: replace, path: /spec/parentRefs/0/sectionName, value: http}

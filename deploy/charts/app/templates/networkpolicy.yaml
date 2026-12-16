@@ -12,6 +12,7 @@ spec:
     matchLabels: {{- include "app.selector" . | nindent 6 }}
   policyTypes: [Ingress, Egress]
   ingress:
+    {{- if .Values.dapr.enabled }}
     # Other Dapr sidecars in this namespace (service invocation, workflows, actors).
     - from:
         - podSelector: {}
@@ -21,6 +22,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: dapr-system}
+    {{- end }}
     {{- with .Values.networkPolicy.metricsFrom }}
     # Prometheus scrapes the sidecar metrics port and the app's /metrics.
     - from: {{- toYaml . | nindent 8 }}
@@ -42,6 +44,7 @@ spec:
       ports:
         - {port: 53, protocol: UDP}
         - {port: 53, protocol: TCP}
+    {{- if .Values.dapr.enabled }}
     # The Dapr control plane: Sentry (identity), Placement, Scheduler, Operator.
     - to:
         - namespaceSelector:
@@ -51,6 +54,7 @@ spec:
         - podSelector: {}
       ports:
         - {port: 50002, protocol: TCP}
+    {{- end }}
     {{- with .Values.networkPolicy.egress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

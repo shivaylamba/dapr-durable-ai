@@ -1,0 +1,36 @@
+# Copy to terraform.tfvars (ignored by git) and adjust.
+# The Civo API key is NOT set here: export CIVO_TOKEN in your shell or CI.
+
+name   = "durable-ai-prod"
+region = "LON1"
+
+# Who may reach the Kubernetes API. Include the machine that runs Terraform.
+operator_cidrs = ["203.0.113.10/32"]
+
+# Pick one from `civo kubernetes versions`. This value is only an example of
+# the format; Civo retires old versions.
+kubernetes_version = "1.32.5-k3s1"
+
+# Sizes from `civo kubernetes size`.
+system_pool = {
+  size       = "g4s.kube.medium"
+  node_count = 3
+}
+
+workloads_pool = {
+  size       = "g4s.kube.large"
+  node_count = 3
+}
+
+documents_bucket_size_gb = 500
+backups_bucket_size_gb   = 500
+
+# The zone must be yours. With "create", verify it and delegate it to Civo's
+# nameservers afterwards (README.md, "DNS").
+domain        = "example.com"
+dns_zone_mode = "create"
+
+# What Argo CD deploys.
+repo_url      = "https://github.com/your-org/dapr-durable-ai.git"
+revision      = "main"
+root_app_path = "deploy/platform/argocd/prod"

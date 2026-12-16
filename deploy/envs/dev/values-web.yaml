@@ -1,0 +1,15 @@
+env:
+  CSP_CONNECT_SRC: "'self'"
+configFiles:
+  /usr/share/nginx/html/config.json: |
+    {
+      "oidcIssuer": "http://localhost:8080/realms/durable-ai",
+      "oidcClientId": "durable-ai-web",
+      "apiBase": "",
+      "uploadProxyOrigins": ["http://localhost:8080"]
+    }
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}
+  egress: []

@@ -1,0 +1,260 @@
+name: release
+
+# Builds, scans, signs and publishes the service images, then proposes them
+# for production.
+#
+#   main branch   images tagged with the commit SHA
+#   tag vX.Y.Z    the same, plus the tags X.Y.Z and X.Y
+#
+# Images: ghcr.io/<repository owner, lowercase>/durable-ai-<name>, for
+# linux/amd64 and linux/arm64.
+#
+# Nothing is deployed from here. The last job opens (or updates) a pull
+# request that sets the new tags in deploy/envs/prod/images.yaml. Argo CD
+# deploys when that pull request is merged: production changes exactly when a
+# person merges it, and a rollback is a revert of that merge.
+#
+# Repository setup this workflow relies on:
+#   - Settings > Actions > General > "Allow GitHub Actions to create and
+#     approve pull requests", or the pull request step fails.
+#   - Pull requests opened with the built-in token do not start other
+#     workflows, so ci.yml will not run on the bump pull request. To get
+#     checks on it, store a fine-grained token or GitHub App token with
+#     contents and pull-requests write access as the secret RELEASE_PR_TOKEN.
+#
+# Verifying a published image (keyless: the signature is bound to this
+# workflow's identity, there is no key to manage):
+#   cosign verify ghcr.io/<owner>/durable-ai-gateway@sha256:<digest> \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+#     --certificate-identity-regexp '^https://github.com/<owner>/<repo>/\.github/workflows/release\.yml@refs/(heads/main|tags/v.+)$'
+
+on:
+  push:
+    branches: [main]
+    # Only what ends up inside an image. This also keeps the merge of the
+    # bump pull request (deploy/envs/prod/images.yaml) from starting another
+    # release. Path filters do not apply to tag pushes.
+    paths:
+      - build/**
+      - services/**
+      - pkg/**
+      - web/**
+      - go.mod
+      - go.sum
+      - .dockerignore
+      - .github/workflows/release.yml
+      - .github/scripts/**
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGES_FILE: deploy/envs/prod/images.yaml
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+      names: ${{ steps.plan.outputs.names }}
+      owner: ${{ steps.plan.outputs.owner }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          matrix=$(.github/scripts/image-matrix.sh)
+          # The tag production will run: the version for a release tag, the
+          # commit SHA otherwise.
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::tag $GITHUB_REF_NAME is not a semantic version (vX.Y.Z or vX.Y.Z-pre)"
+              exit 1
+            fi
+            tag=${GITHUB_REF_NAME#v}
+          else
+            tag=$GITHUB_SHA
+          fi
+          {
+            echo "images=$matrix"
+            echo "names=$(jq -r '[.include[].name] | join(" ")' <<<"$matrix")"
+            # ghcr.io image names must be lowercase; owner names need not be.
+            echo "owner=${GITHUB_REPOSITORY_OWNER,,}"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write # push the image, its signature and its SBOM attestation
+      id-token: write # OIDC token for keyless signing with cosign
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.images) }}
+    env:
+      IMAGE: ghcr.io/${{ needs.plan.outputs.owner }}/durable-ai-${{ matrix.name }}
+      SCAN_IMAGE: scan.local/durable-ai-${{ matrix.name }}:${{ github.sha }}
+      SBOM_FILE: sbom-${{ matrix.name }}.spdx.json
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+
+      # 1. Build for the runner's platform and scan before anything is pushed.
+      - name: Build for scanning
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: |
+            ${{ matrix.build-args }}
+            VERSION=${{ needs.plan.outputs.tag }}
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: ${{ env.SCAN_IMAGE }}
+          cache-from: type=gha,scope=release-${{ matrix.name }}
+
+      - name: Scan (fails on fixable HIGH or CRITICAL vulnerabilities)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.SCAN_IMAGE }}
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      # 2. Build both platforms and push. The amd64 layers come from the
+      #    builder's cache of step 1.
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ github.sha }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - id: push
+        name: Build and push (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: |
+            ${{ matrix.build-args }}
+            VERSION=${{ needs.plan.outputs.tag }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=release-${{ matrix.name }}
+          cache-to: type=gha,scope=release-${{ matrix.name }},mode=max
+
+      # 3. SBOM of the pushed image, kept as a workflow artifact and attached
+      #    to the image as a signed attestation in step 4.
+      - name: SBOM (SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          format: spdx-json
+          output-file: ${{ env.SBOM_FILE }}
+          artifact-name: ${{ env.SBOM_FILE }}
+          upload-release-assets: false
+
+      # 4. Sign the digest (not a tag: tags can move) and attach the SBOM.
+      - uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Sign and attest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          cosign sign --yes "${IMAGE}@${DIGEST}"
+          cosign attest --yes --type spdxjson --predicate "${SBOM_FILE}" "${IMAGE}@${DIGEST}"
+          {
+            echo "### ${IMAGE}"
+            echo
+            echo "- digest: \`${DIGEST}\`"
+            echo "- signed, SBOM attested"
+            echo
+            echo '```'
+            echo "${TAGS}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Runs only when every image was scanned, pushed and signed.
+  promote:
+    name: Open the prod image bump pull request
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch of the pull request
+      pull-requests: write # open or update the pull request
+    concurrency:
+      group: release-promote
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Set the image tags of the prod environment
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          NAMES: ${{ needs.plan.outputs.names }}
+        run: |
+          # shellcheck disable=SC2086  # NAMES is a space-separated list
+          .github/scripts/bump-image-tags.sh "$IMAGES_FILE" "$TAG" $NAMES
+          git diff --stat
+
+      # One long-lived branch: a newer release updates the open pull request
+      # instead of opening another one.
+      - uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          branch: release/prod-images
+          base: ${{ github.event.repository.default_branch }}
+          add-paths: ${{ env.IMAGES_FILE }}
+          delete-branch: true
+          commit-message: "deploy(prod): images ${{ needs.plan.outputs.tag }}"
+          title: "deploy(prod): images ${{ needs.plan.outputs.tag }}"
+          body: |
+            Sets the image tag of every service in `${{ env.IMAGES_FILE }}` to `${{ needs.plan.outputs.tag }}`.
+
+            - Built from ${{ github.sha }} (`${{ github.ref_name }}`) by [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+            - Every image passed the vulnerability scan (no fixable HIGH or CRITICAL findings), has an SPDX SBOM attached and is signed with cosign.
+            - Images: `ghcr.io/${{ needs.plan.outputs.owner }}/durable-ai-<name>` for ${{ needs.plan.outputs.names }}.
+
+            **Merging this deploys to production**: Argo CD syncs the prod environment from the main branch. To roll back, revert the merge.

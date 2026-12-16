@@ -16,27 +16,32 @@ import (
 // so a slow client can safely miss intermediate events: the next one it reads
 // is complete on its own.
 type Hub struct {
-	mu   sync.RWMutex
-	subs map[string]map[chan model.Run]struct{}
+	mu      sync.RWMutex
+	subs    map[string]map[chan model.Run]struct{}
+	tenants map[string]string // run ID -> tenant of its subscribers
 }
 
 // NewHub returns an empty Hub.
-func NewHub() *Hub { return &Hub{subs: map[string]map[chan model.Run]struct{}{}} }
+func NewHub() *Hub {
+	return &Hub{subs: map[string]map[chan model.Run]struct{}{}, tenants: map[string]string{}}
+}
 
-// Subscribe registers interest in one run. The caller must call cancel.
-func (h *Hub) Subscribe(runID string) (<-chan model.Run, func()) {
+// Subscribe registers interest in one run of one tenant. The caller must call cancel.
+func (h *Hub) Subscribe(tenantID, runID string) (<-chan model.Run, func()) {
 	ch := make(chan model.Run, 4)
 	h.mu.Lock()
 	if h.subs[runID] == nil {
 		h.subs[runID] = map[chan model.Run]struct{}{}
 	}
 	h.subs[runID][ch] = struct{}{}
+	h.tenants[runID] = tenantID
 	h.mu.Unlock()
 	return ch, func() {
 		h.mu.Lock()
 		delete(h.subs[runID], ch)
 		if len(h.subs[runID]) == 0 {
 			delete(h.subs, runID)
+			delete(h.tenants, runID)
 		}
 		h.mu.Unlock()
 	}
@@ -74,19 +79,23 @@ func (h *Hub) Subscribers() int {
 	return n
 }
 
-// Watcher is the change stream source.
-type Watcher interface {
-	WatchRuns(ctx context.Context, fn func(model.Run)) error
+// Source is where the Hub gets run updates from.
+type Source interface {
+	WatchRuns(ctx context.Context, ready func(), fn func(model.Run)) error
+	GetRun(ctx context.Context, tenantID, runID string) (model.Run, error)
 }
 
 // Run pumps the change stream into the Hub until ctx ends, reconnecting with
-// backoff. Clients recover from a gap on their own because the SSE handler
-// re-reads the run from the database on every (re)connect.
-func (h *Hub) Run(ctx context.Context, w Watcher, log *slog.Logger) {
+// backoff.
+//
+// A change stream delivers nothing for the time it was down. So every time the
+// stream opens, the Hub re-reads each run that has a subscriber and publishes
+// its current state: connected clients catch up without having to reconnect.
+func (h *Hub) Run(ctx context.Context, src Source, log *slog.Logger) {
 	backoff := time.Second
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := w.WatchRuns(ctx, h.Publish)
+		err := src.WatchRuns(ctx, func() { go h.resync(ctx, src, log) }, h.Publish)
 		if ctx.Err() != nil {
 			return
 		}
@@ -100,5 +109,22 @@ func (h *Hub) Run(ctx context.Context, w Watcher, log *slog.Logger) {
 		case <-time.After(backoff):
 		}
 		backoff = min(backoff*2, 30*time.Second)
+	}
+}
+
+func (h *Hub) resync(ctx context.Context, src Source, log *slog.Logger) {
+	h.mu.RLock()
+	following := make(map[string]string, len(h.tenants))
+	for id, tenant := range h.tenants {
+		following[id] = tenant
+	}
+	h.mu.RUnlock()
+	for id, tenant := range following {
+		run, err := src.GetRun(ctx, tenant, id)
+		if err != nil {
+			log.Warn("resync run after change stream reconnect", "run", id, "error", err)
+			continue
+		}
+		h.Publish(run)
 	}
 }

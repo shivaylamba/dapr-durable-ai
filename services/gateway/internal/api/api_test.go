@@ -440,7 +440,7 @@ func TestEventStreamSendsOnlyTheCallersRuns(t *testing.T) {
 
 func TestHubNeverBlocksOnASlowSubscriber(t *testing.T) {
 	h := NewHub()
-	ch, cancel := h.Subscribe("r")
+	ch, cancel := h.Subscribe("acme", "r")
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
@@ -461,5 +461,59 @@ func TestHubNeverBlocksOnASlowSubscriber(t *testing.T) {
 	}
 	if last.Status != model.RunCompleted {
 		t.Fatalf("the newest state must survive: %+v", last)
+	}
+}
+
+// source is a change stream the test controls.
+type source struct {
+	*fake
+	opened chan func(model.Run)
+	fail   chan error
+}
+
+func (s *source) WatchRuns(ctx context.Context, ready func(), fn func(model.Run)) error {
+	ready()
+	s.opened <- fn
+	select {
+	case err := <-s.fail:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestHubResyncsSubscribersWhenTheChangeStreamReconnects(t *testing.T) {
+	f := newFake()
+	f.runs["run1"] = model.Run{ID: "run1", TenantID: "acme", Status: model.RunResearching}
+	src := &source{fake: f, opened: make(chan func(model.Run), 4), fail: make(chan error)}
+	h := NewHub()
+	ch, cancel := h.Subscribe("acme", "run1")
+	defer cancel()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go h.Run(ctx, src, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	read := func() model.Run {
+		select {
+		case r := <-ch:
+			return r
+		case <-time.After(5 * time.Second):
+			t.Fatal("no update delivered")
+		}
+		return model.Run{}
+	}
+	<-src.opened
+	if got := read(); got.Status != model.RunResearching {
+		t.Fatalf("first resync: %+v", got)
+	}
+	// The stream drops, and the run finishes while it is down: no change event
+	// for that update will ever arrive.
+	f.mu.Lock()
+	f.runs["run1"] = model.Run{ID: "run1", TenantID: "acme", Status: model.RunCompleted, Answer: "done"}
+	f.mu.Unlock()
+	src.fail <- errors.New("stream lost")
+	<-src.opened
+	if got := read(); got.Status != model.RunCompleted || got.Answer != "done" {
+		t.Fatalf("a subscriber must receive the state it missed: %+v", got)
 	}
 }

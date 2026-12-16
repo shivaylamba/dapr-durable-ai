@@ -57,6 +57,9 @@ metadata:
     {{- include "app.labels" . | nindent 4 }}
     {{- with .Values.podLabels }}{{ toYaml . | nindent 4 }}{{ end }}
   annotations:
+    {{- if .Values.configFiles }}
+    checksum/config-files: {{ toJson .Values.configFiles | sha256sum }}
+    {{- end }}
     {{- include "app.daprAnnotations" . | nindent 4 }}
     {{- with .Values.podAnnotations }}{{ toYaml . | nindent 4 }}{{ end }}
 spec:
@@ -64,10 +67,16 @@ spec:
   terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
   securityContext:
     runAsNonRoot: true
-    runAsUser: 65532
-    runAsGroup: 65532
-    fsGroup: 65532
+    runAsUser: {{ .Values.runAsUser }}
+    runAsGroup: {{ .Values.runAsUser }}
+    fsGroup: {{ .Values.runAsUser }}
     seccompProfile: {type: RuntimeDefault}
+  {{- with .Values.nodeSelector }}
+  nodeSelector: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.tolerations }}
+  tolerations: {{- toYaml . | nindent 4 }}
+  {{- end }}
   {{- if .Values.topologySpread.enabled }}
   topologySpreadConstraints:
     {{- if ne .Values.topologySpread.zoneKey "kubernetes.io/hostname" }}
@@ -110,15 +119,15 @@ spec:
           valueFrom: {secretKeyRef: {name: {{ . }}, key: token}}
         {{- end }}
       startupProbe:
-        httpGet: {path: /healthz, port: http}
+        httpGet: {path: {{ .Values.probes.livenessPath }}, port: http}
         periodSeconds: 2
         failureThreshold: 60
       livenessProbe:
-        httpGet: {path: /healthz, port: http}
+        httpGet: {path: {{ .Values.probes.livenessPath }}, port: http}
         periodSeconds: 10
         failureThreshold: 3
       readinessProbe:
-        httpGet: {path: /readyz, port: http}
+        httpGet: {path: {{ .Values.probes.readinessPath }}, port: http}
         periodSeconds: 5
         failureThreshold: 3
       lifecycle:
@@ -132,7 +141,18 @@ spec:
         capabilities: {drop: ["ALL"]}
       volumeMounts:
         - {name: tmp, mountPath: /tmp}
+        {{- range $path, $_ := .Values.configFiles }}
+        - name: config-files
+          mountPath: {{ $path }}
+          subPath: {{ $path | sha256sum | trunc 16 }}
+          readOnly: true
+        {{- end }}
   volumes:
     - name: tmp
       emptyDir: {sizeLimit: 256Mi}
+    {{- if .Values.configFiles }}
+    - name: config-files
+      configMap:
+        name: {{ include "app.name" . }}-files
+    {{- end }}
 {{- end -}}

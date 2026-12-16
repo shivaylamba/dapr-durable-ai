@@ -25,9 +25,10 @@ spec:
     httpEnabled: true
   hostname:
     # The one public URL. It is what tokens carry as their issuer.
+    # Every endpoint Keycloak advertises uses this URL. Services inside the
+    # cluster do not rely on discovery: the gateway is given the in-cluster
+    # address of the signing keys directly (OIDC_JWKS_URL).
     hostname: https://auth.example.com
-    # Services inside the cluster fetch signing keys over the cluster network.
-    backchannelDynamic: true
   proxy:
     headers: xforwarded
   ingress:

@@ -63,7 +63,10 @@ func (s *Store) SetRunStatus(ctx context.Context, tenantID, runID, status, messa
 // One call serves a whole gateway replica: the caller fans events out to its
 // own subscribers, so the number of open change streams does not grow with
 // the number of connected users.
-func (s *Store) WatchRuns(ctx context.Context, fn func(model.Run)) error {
+//
+// ready is called once the stream is open. Changes made before that moment are
+// not delivered, so the caller uses it to re-read anything it is following.
+func (s *Store) WatchRuns(ctx context.Context, ready func(), fn func(model.Run)) error {
 	pipeline := mongo.Pipeline{{{Key: "$match", Value: bson.M{
 		"operationType": bson.M{"$in": bson.A{"insert", "update", "replace"}}}}}}
 	cs, err := s.coll(CollRuns).Watch(ctx, pipeline, options.ChangeStream().SetFullDocument(options.UpdateLookup))
@@ -71,6 +74,9 @@ func (s *Store) WatchRuns(ctx context.Context, fn func(model.Run)) error {
 		return err
 	}
 	defer cs.Close(context.Background())
+	if ready != nil {
+		ready()
+	}
 	for cs.Next(ctx) {
 		var ev struct {
 			FullDocument *model.Run `bson:"fullDocument"`
