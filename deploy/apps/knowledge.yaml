@@ -15,3 +15,22 @@ secretEnv:
 resources:
   requests: {cpu: 200m, memory: 256Mi}
   limits: {memory: 768Mi}
+
+# Stateless between calls, so it is released as a canary.
+rollout:
+  enabled: true
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 30
+  triggers:
+    # Embedding and re-embedding activities completed per second, per replica.
+    # Mostly I/O wait on the provider, so CPU alone would under-scale it.
+    - type: prometheus
+      metadata:
+        serverAddress: http://monitoring-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(dapr_runtime_workflow_activity_execution_count{namespace="durable-ai",app_id="knowledge"}[1m]))
+        threshold: "15"
+    - type: cpu
+      metricType: Utilization
+      metadata: {value: "70"}

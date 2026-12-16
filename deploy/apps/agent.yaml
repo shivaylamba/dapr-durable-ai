@@ -17,3 +17,23 @@ resources:
 dapr:
   sidecar:
     memoryLimit: 768Mi
+
+metrics:
+  app: false
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 40
+  triggers:
+    # Research runs in flight, straight from the system of record. Model calls
+    # are I/O wait, so neither CPU nor request rate shows this load.
+    - type: mongodb
+      metadata:
+        connectionStringFromEnv: MONGODB_URI
+        dbName: durable_ai
+        collection: research_runs
+        query: '{"status": {"$in": ["planning", "researching"]}}'
+        queryValue: "6" # runs per replica
+    - type: cpu
+      metricType: Utilization
+      metadata: {value: "75"}

@@ -22,10 +22,11 @@ spec:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: dapr-system}
     {{- with .Values.networkPolicy.metricsFrom }}
-    # Prometheus scrapes the sidecar metrics port.
+    # Prometheus scrapes the sidecar metrics port and the app's /metrics.
     - from: {{- toYaml . | nindent 8 }}
       ports:
         - {port: 9090, protocol: TCP}
+        - {port: {{ $.Values.port }}, protocol: TCP}
     {{- end }}
     {{- with .Values.networkPolicy.ingressFrom }}
     # Callers allowed to reach the app port directly (the edge gateway).

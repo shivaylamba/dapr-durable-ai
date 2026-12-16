@@ -14,8 +14,11 @@ pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; }
 trap cleanup EXIT
 
-forward() { # forward <deployment> <local port> <remote port>
-  kubectl -n "$NS" port-forward "deploy/$1" "$2:$3" >/dev/null 2>&1 &
+forward() { # forward <app> <local port> <remote port>
+  # By label, so it works whether the app is a Deployment or an Argo Rollout.
+  local pod
+  pod=$(kubectl -n "$NS" get pod -l "app.kubernetes.io/name=$1" --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+  kubectl -n "$NS" port-forward "pod/$pod" "$2:$3" >/dev/null 2>&1 &
   pids+=($!)
 }
 

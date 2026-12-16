@@ -17,3 +17,25 @@ terminationGracePeriodSeconds: 45
 resources:
   requests: {cpu: 200m, memory: 128Mi}
   limits: {memory: 512Mi}
+
+rollout:
+  enabled: true
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 30
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://monitoring-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(durableai_http_requests_total{namespace="durable-ai",app_kubernetes_io_name="gateway"}[1m]))
+        threshold: "200" # requests per second per replica
+    # Each open event stream holds a connection and a goroutine for minutes.
+    - type: prometheus
+      metadata:
+        serverAddress: http://monitoring-prometheus.observability.svc.cluster.local:9090
+        query: sum(durableai_sse_subscribers{namespace="durable-ai",app_kubernetes_io_name="gateway"})
+        threshold: "2000" # open streams per replica
+    - type: cpu
+      metricType: Utilization
+      metadata: {value: "70"}

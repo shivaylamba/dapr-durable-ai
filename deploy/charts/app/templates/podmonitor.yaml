@@ -1,0 +1,22 @@
+{{- if .Values.metrics.podMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "app.name" . }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "app.selector" . | nindent 6 }}
+  podTargetLabels: [app.kubernetes.io/name]
+  podMetricsEndpoints:
+    {{- if .Values.dapr.enabled }}
+    - port: dapr-metrics
+      path: /metrics
+      interval: 15s
+    {{- end }}
+    {{- if .Values.metrics.app }}
+    - port: http
+      path: /metrics
+      interval: 15s
+    {{- end }}
+{{- end }}

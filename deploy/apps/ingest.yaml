@@ -18,3 +18,27 @@ secretEnv:
 resources:
   requests: {cpu: 200m, memory: 256Mi}
   limits: {memory: 1Gi}   # holds one document (up to 25 MiB) plus its chunks in memory per activity
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 20
+  # Intake backlog (Kafka lag) and work in progress (CPU: chunking and writes).
+  authentication:
+    secretTargetRef:
+      - {parameter: username, name: kafka-credentials, key: username}
+      - {parameter: password, name: kafka-credentials, key: password}
+      - {parameter: ca, name: kafka-credentials, key: ca.crt}
+  triggers:
+    - type: kafka
+      authenticationRef: {name: ingest}
+      metadata:
+        bootstrapServers: events-kafka-bootstrap.kafka.svc.cluster.local:9093
+        consumerGroup: ingest
+        topic: documents.events
+        lagThreshold: "50"
+        sasl: scram_sha512
+        tls: enable
+    - type: cpu
+      metricType: Utilization
+      metadata: {value: "70"}

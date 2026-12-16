@@ -94,7 +94,7 @@ func (a *API) Handler(v auth.Verifier) http.Handler {
 	mux.HandleFunc("GET /v1/research/{id}/events", a.researchEvents)
 	mux.HandleFunc("POST /v1/research/{id}/approval", a.approveResearch)
 	mux.HandleFunc("DELETE /v1/research/{id}", a.cancelResearch)
-	return a.cors(auth.Middleware(v, mux))
+	return httpx.Instrument(a.cors(auth.Middleware(v, httpx.Routed(mux))))
 }
 
 func (a *API) me(w http.ResponseWriter, r *http.Request) {

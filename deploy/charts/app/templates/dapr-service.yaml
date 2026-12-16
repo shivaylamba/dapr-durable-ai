@@ -1,0 +1,22 @@
+{{- if and .Values.rollout.enabled .Values.dapr.enabled }}
+# Dapr resolves "invoke <app-id>" to the Service "<app-id>-dapr". The Dapr
+# operator creates that Service for Deployments and StatefulSets, but it does
+# not watch Argo Rollouts, so for a Rollout-managed app the chart creates it.
+# Without it, service invocation to this app fails with "no such host" even
+# though the pods and their sidecars are healthy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "app.name" . }}-dapr
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+    dapr.io/enabled: "true"
+spec:
+  clusterIP: None
+  selector: {{- include "app.selector" . | nindent 4 }}
+  ports:
+    - {name: dapr-http, port: 80, targetPort: 3500, protocol: TCP}
+    - {name: dapr-grpc, port: 50001, targetPort: 50001, protocol: TCP}
+    - {name: dapr-internal, port: 50002, targetPort: 50002, protocol: TCP}
+    - {name: dapr-metrics, port: 9090, targetPort: 9090, protocol: TCP}
+{{- end }}

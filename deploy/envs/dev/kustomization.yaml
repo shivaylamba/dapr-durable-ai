@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ../../dapr/base
   - secrets.yaml
+  - keda-mongodb-alias.yaml
 patches:
   - target: {kind: Component, name: workflowstate}
     patch: |

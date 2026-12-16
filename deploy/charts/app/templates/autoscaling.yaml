@@ -1,0 +1,48 @@
+{{- if .Values.autoscaling.enabled }}
+{{- with .Values.autoscaling.authentication }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ include "app.name" $ }}
+  labels: {{- include "app.labels" $ | nindent 4 }}
+spec: {{- toYaml . | nindent 2 }}
+---
+{{- end }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "app.name" . }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    {{- if .Values.rollout.enabled }}
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+    {{- else }}
+    apiVersion: apps/v1
+    kind: Deployment
+    {{- end }}
+    name: {{ include "app.name" . }}
+  # Never zero: a workflow host must be running for timers and reminders to
+  # have somewhere to fire, and the gateway must always answer.
+  minReplicaCount: {{ max 1 (int .Values.autoscaling.minReplicas) }}
+  maxReplicaCount: {{ .Values.autoscaling.maxReplicas }}
+  pollingInterval: {{ .Values.autoscaling.pollingInterval }}
+  cooldownPeriod: {{ .Values.autoscaling.cooldownPeriod }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - {type: Percent, value: 100, periodSeconds: 30}
+            - {type: Pods, value: 2, periodSeconds: 30}
+          selectPolicy: Max
+        scaleDown:
+          # Remove replicas slowly, one at a time. Each removal makes Dapr
+          # move that replica's workflow actors to the survivors.
+          stabilizationWindowSeconds: {{ .Values.autoscaling.scaleDownStabilizationSeconds }}
+          policies:
+            - {type: Pods, value: 1, periodSeconds: 60}
+  triggers: {{- toYaml .Values.autoscaling.triggers | nindent 4 }}
+{{- end }}

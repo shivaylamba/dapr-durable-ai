@@ -3,3 +3,16 @@ env:
   # uses the defaults (every 10 minutes, documents stuck for 15 minutes).
   RECONCILE_SCHEDULE: "@every 2m"
   RECONCILE_STUCK_AFTER: 2m
+autoscaling:
+  # The dev broker has a plaintext listener and no users.
+  authentication: null
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: events-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: ingest
+        topic: documents.events
+        lagThreshold: "50"
+    - type: cpu
+      metricType: Utilization
+      metadata: {value: "70"}

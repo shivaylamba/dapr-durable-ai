@@ -11,7 +11,8 @@ set -euo pipefail
 NS=${NAMESPACE:-durable-ai}
 cmd=${1:?usage: workflow.sh start|status|wait|terminate ...}; app=${2:?app id}
 port=$((20000 + RANDOM % 10000))
-kubectl -n "$NS" port-forward "deploy/$app" "$port:3500" >/dev/null 2>&1 &
+pod=$(kubectl -n "$NS" get pod -l "app.kubernetes.io/name=$app" --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+kubectl -n "$NS" port-forward "pod/$pod" "$port:3500" >/dev/null 2>&1 &
 pf=$!; trap 'kill $pf 2>/dev/null' EXIT
 token=$(kubectl -n "$NS" get secret dapr-api-token -o jsonpath='{.data.token}' 2>/dev/null | base64 -d || true)
 for _ in $(seq 1 20); do curl -sf -m 2 "http://127.0.0.1:$port/v1.0/healthz" >/dev/null 2>&1 && break; sleep 0.5; done
