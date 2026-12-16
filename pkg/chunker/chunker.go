@@ -270,3 +270,6 @@ func ValidUTF8(b []byte) []byte {
 	}
 	return bytes.ToValidUTF8(b, []byte("�"))
 }
+
+// Supported reports whether text can be extracted from a file of this name and type.
+func Supported(filename, contentType string) bool { return kindOf(filename, contentType) != "unknown" }

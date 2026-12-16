@@ -6,6 +6,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.0
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dapr/durabletask-go v0.16.0
 	github.com/dapr/go-sdk v1.16.0
 	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
@@ -28,7 +29,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dapr/dapr v1.19.0 // indirect
 	github.com/dapr/kit v0.19.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
@@ -43,6 +44,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.45.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.61.0 // indirect
+	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect

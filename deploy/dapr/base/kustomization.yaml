@@ -4,3 +4,6 @@ resources:
   - namespace.yaml
   - workflowstate.yaml
   - configurations.yaml
+  - pubsub.yaml
+  - agentmemory.yaml
+  - resiliency.yaml

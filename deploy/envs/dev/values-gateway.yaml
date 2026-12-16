@@ -1,0 +1,6 @@
+env:
+  # No identity provider needed for the first local run. Keycloak replaces this in deploy/envs/dev-auth.
+  AUTH_MODE: dev
+  # Presigned upload URLs must be reachable from the developer's machine: `make forward` exposes the store here.
+  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  CORS_ALLOWED_ORIGINS: http://localhost:5173

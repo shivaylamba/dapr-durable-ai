@@ -4,6 +4,9 @@
 # All apps that take part in a workflow must share this component: a workflow
 # in "ingest" calls an activity in "knowledge", and both sidecars read and
 # write the same instance.
+#
+# This base targets MongoDB Atlas (an SRV address). deploy/envs/dev patches it
+# to the in-cluster development database.
 apiVersion: dapr.io/v1alpha1
 kind: Component
 metadata:
@@ -13,8 +16,8 @@ spec:
   type: state.mongodb
   version: v1
   metadata:
-    - name: host
-      value: mongodb-0.mongodb.data.svc.cluster.local:27017
+    - name: server # e.g. cluster0.ab1cd.mongodb.net
+      secretKeyRef: {name: mongodb, key: server}
     - name: username
       secretKeyRef: {name: mongodb, key: username}
     - name: password
@@ -24,8 +27,7 @@ spec:
     - name: collectionName
       value: workflow_state
     - name: params
-      # The component requires a replica set connection: workflow state changes are transactions.
-      value: "?replicaSet=mongodb-0&authSource=admin"
+      value: "?retryWrites=true&authSource=admin"
     # Acknowledge writes only once a majority of the replica set has them.
     # A workflow step must not be lost to a primary failover.
     - name: writeConcern

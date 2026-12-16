@@ -1,0 +1,19 @@
+name: agent
+workflowHost: true
+image:
+  repository: ghcr.io/owner/durable-ai-agent
+preStopSeconds: 40
+terminationGracePeriodSeconds: 75
+env:
+  MONGODB_DB: durable_ai
+  LLM_PROVIDER: dapr
+  LLM_COMPONENT: llm
+  LLM_MODEL: claude-opus-5-5
+secretEnv:
+  MONGODB_URI: {secret: mongodb, key: uri}
+resources:
+  requests: {cpu: 250m, memory: 512Mi}
+  limits: {memory: 1536Mi}
+dapr:
+  sidecar:
+    memoryLimit: 768Mi

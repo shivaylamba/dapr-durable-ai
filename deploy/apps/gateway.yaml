@@ -1,0 +1,19 @@
+name: gateway
+image:
+  repository: ghcr.io/owner/durable-ai-gateway
+env:
+  MONGODB_DB: durable_ai
+  S3_BUCKET: documents
+  AUTH_MODE: oidc
+  OIDC_AUDIENCE: durable-ai-api
+  OIDC_TENANT_CLAIM: tenant
+secretEnv:
+  MONGODB_URI: {secret: mongodb, key: uri}
+  S3_ACCESS_KEY: {secret: objectstore, key: access-key}
+  S3_SECRET_KEY: {secret: objectstore, key: secret-key}
+# Long-lived SSE connections: give them time to finish before the pod stops.
+preStopSeconds: 10
+terminationGracePeriodSeconds: 45
+resources:
+  requests: {cpu: 200m, memory: 128Mi}
+  limits: {memory: 512Mi}

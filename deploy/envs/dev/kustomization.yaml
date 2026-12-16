@@ -1,5 +1,36 @@
+# Dev environment: Dapr resources pointed at the in-cluster dependencies from
+# deploy/dev-deps and deploy/kafka/dev.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../dapr/base
   - secrets.yaml
+patches:
+  - target: {kind: Component, name: workflowstate}
+    patch: |
+      - op: replace
+        path: /spec/metadata/0
+        value: {name: host, value: "mongodb-0.mongodb.data.svc.cluster.local:27017"}
+      # The component requires a replica set connection: workflow state changes are transactions.
+      - op: replace
+        path: /spec/metadata/5
+        value: {name: params, value: "?replicaSet=mongodb-0&authSource=admin"}
+  - target: {kind: Component, name: agentmemory}
+    patch: |
+      - op: replace
+        path: /spec/metadata/0
+        value: {name: host, value: "mongodb-0.mongodb.data.svc.cluster.local:27017"}
+      - op: replace
+        path: /spec/metadata/5
+        value: {name: params, value: "?replicaSet=mongodb-0&authSource=admin"}
+  - target: {kind: Component, name: pubsub}
+    patch: |
+      - op: replace
+        path: /spec/metadata
+        value:
+          - {name: brokers, value: "events-kafka-bootstrap.kafka.svc.cluster.local:9092"}
+          - {name: authType, value: none}
+          - {name: disableTls, value: "true"}
+          - {name: version, value: 3.6.0}
+          - {name: initialOffset, value: oldest}
+          - {name: consumeRetryInterval, value: 500ms}

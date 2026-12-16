@@ -1,0 +1,25 @@
+[project]
+name = "durable-ai-agent"
+version = "0.1.0"
+description = "Research agent service: ResearchWorkflow and a Dapr Agents DurableAgent on Dapr Workflow"
+requires-python = ">=3.11,<3.15"
+dependencies = [
+    "dapr-agents==1.3.0",
+    "dapr==1.19.1",
+    "pymongo>=4.10,<5",
+    "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
