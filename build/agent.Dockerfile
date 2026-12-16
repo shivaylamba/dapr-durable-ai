@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # docker build -f build/agent.Dockerfile .
-FROM python:3.13-slim AS build
+FROM python:3.15-slim AS build
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 RUN python -m venv /venv
 COPY services/agent/requirements.lock /tmp/requirements.lock
@@ -12,7 +12,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 COPY services/agent/src/agent /app/agent
 RUN /venv/bin/python -m compileall -q /venv/lib /app
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 LABEL org.opencontainers.image.title="durable-ai-agent"
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app HOME=/tmp
 COPY --from=build /venv /venv
