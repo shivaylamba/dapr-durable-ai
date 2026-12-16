@@ -1,0 +1,42 @@
+# Helm values for the Dapr control plane (chart "dapr", version 1.19.3).
+# Production settings. deploy/platform/dapr/values-dev.yaml overrides them for a local cluster.
+global:
+  registry: ghcr.io/dapr
+  tag: 1.19.3
+  logAsJson: true
+  # Three replicas of every control plane service, spread across zones.
+  ha:
+    enabled: true
+    replicaCount: 3
+    topologyKey: topology.kubernetes.io/zone
+  # The control plane must not be evicted before application pods. A restarted
+  # Scheduler can fire in-flight jobs a second time, which workflows tolerate
+  # (activities are idempotent) but which is still best avoided.
+  priorityClassName: system-cluster-critical
+  # Every sidecar gets a short-lived workload certificate from Sentry. All
+  # app-to-app traffic is mutually authenticated and encrypted, and the
+  # identity in the certificate is what access policies match on.
+  mtls:
+    enabled: true
+    workloadCertTTL: 24h
+    allowedClockSkew: 15m
+
+dapr_scheduler:
+  cluster:
+    # The Scheduler keeps workflow reminders and timers in embedded etcd on
+    # this volume. Size it for peak in-flight workflows, and back it up
+    # (deploy/platform/dapr/scheduler-backup.yaml).
+    storageSize: 16Gi
+  etcdSpaceQuota: 14Gi
+  etcdCompactionMode: revision
+  etcdCompactionRetention: "10000"
+
+dapr_placement:
+  cluster:
+    forceInMemoryLog: true
+
+dapr_sidecar_injector:
+  # Lets application namespaces enforce the "restricted" pod security level.
+  sidecarDropALLCapabilities: true
+  sidecarRunAsNonRoot: true
+  sidecarReadOnlyRootFilesystem: true

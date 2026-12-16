@@ -81,9 +81,13 @@ check "an unrelated pod cannot reach the knowledge app port" '^BLOCKED' "$(probe
 check "an unrelated pod cannot reach the ingest app port" '^BLOCKED' "$(probe "$(pod_ip ingest)")"
 # Control: the same probe does reach a port the policy leaves open, so the
 # two results above are the policy at work and not a broken probe.
-if [[ "${EXPECT_GATEWAY_OPEN:-true}" == "true" ]]; then
-  check "control: the probe reaches the gateway, whose port is open in this environment" '^REACHED' "$(probe "$(pod_ip gateway)")"
-fi
+check "an unrelated pod cannot reach the gateway app port (only the edge may)" '^BLOCKED' "$(probe "$(pod_ip gateway)")"
+# Control: the same probe does reach a pod no policy protects, so the results
+# above are the policies at work and not a broken probe.
+control_ip=$(kubectl -n "${CONTROL_NAMESPACE:-data}" get pod -l "${CONTROL_SELECTOR:-app=objectstore}" -o jsonpath='{.items[0].status.podIP}')
+out=$(kubectl -n "$NS" run "policy-probe-$RANDOM" --rm -i --restart=Never --quiet --image=docker.io/library/busybox:1.36 \
+  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"probe","image":"docker.io/library/busybox:1.36","command":["sh","-c","nc -z -w 5 '"$control_ip"' '"${CONTROL_PORT:-9000}"' && echo REACHED || echo BLOCKED"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' 2>&1 | tail -1)
+check "control: the probe reaches an unprotected pod" '^REACHED' "$out"
 
 if [[ $fail -eq 0 ]]; then echo "all policy checks passed"; else echo "policy checks FAILED"; fi
 exit $fail

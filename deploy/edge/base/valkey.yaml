@@ -1,0 +1,44 @@
+# Counter store for the edge rate limiter. It holds only short-lived counters,
+# so it runs without persistence: losing it resets the limits, nothing more.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+  namespace: edge
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: valkey}
+  template:
+    metadata:
+      labels: {app: valkey}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: valkey
+          image: docker.io/valkey/valkey:8.1-alpine
+          args: ["--save", "", "--appendonly", "no", "--maxmemory", "200mb", "--maxmemory-policy", "volatile-ttl"]
+          ports:
+            - {containerPort: 6379, name: valkey}
+          readinessProbe:
+            tcpSocket: {port: 6379}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+  namespace: edge
+spec:
+  selector: {app: valkey}
+  ports:
+    - {name: valkey, port: 6379}

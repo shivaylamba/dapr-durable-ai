@@ -2,7 +2,7 @@
 
 // Package e2e drives the deployed platform through its public API only.
 //
-//	E2E_BASE_URL   gateway URL (default http://127.0.0.1:8081)
+//	E2E_BASE_URL   public URL of the platform (default http://localhost:8080, the dev edge gateway)
 //	E2E_AUTH       "keycloak" (default) or "dev" (gateway running with AUTH_MODE=dev)
 //	E2E_KEYCLOAK_URL, E2E_CLIENT_ID   Keycloak base URL and public client
 //	E2E_USER_A / E2E_PASS_A, E2E_USER_B / E2E_PASS_B   two users in two different tenants
@@ -37,7 +37,7 @@ func env(k, def string) string {
 	return def
 }
 
-var base = env("E2E_BASE_URL", "http://127.0.0.1:8081")
+var base = env("E2E_BASE_URL", "http://localhost:8080")
 
 type client struct {
 	t     *testing.T
@@ -47,7 +47,7 @@ type client struct {
 
 var (
 	authMode    = env("E2E_AUTH", "keycloak")
-	keycloakURL = env("E2E_KEYCLOAK_URL", "http://localhost:8082")
+	keycloakURL = env("E2E_KEYCLOAK_URL", base)
 	realmURL    = keycloakURL + "/realms/" + env("E2E_REALM", "durable-ai")
 	users       = map[string][2]string{
 		"A": {env("E2E_USER_A", "alice"), env("E2E_PASS_A", "alice-dev-password")},

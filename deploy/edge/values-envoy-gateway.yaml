@@ -1,0 +1,12 @@
+# Helm values for the Envoy Gateway controller (chart: oci://docker.io/envoyproxy/gateway-helm).
+config:
+  envoyGateway:
+    # Global rate limiting keeps one counter per tenant across every Envoy
+    # replica. The counters live in Valkey (deploy/edge/base/valkey.yaml).
+    rateLimit:
+      backend:
+        type: Redis
+        redis:
+          url: valkey.edge.svc.cluster.local:6379
+deployment:
+  replicas: 2

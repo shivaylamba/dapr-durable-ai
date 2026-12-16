@@ -1,0 +1,36 @@
+# Local development: one plain-HTTP listener on http://localhost:8080, with
+# everything routed by path instead of by hostname.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - objectstore-route.yaml
+patches:
+  - target: {kind: HTTPRoute, name: https-redirect}
+    patch: |
+      $patch: delete
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata:
+        name: https-redirect
+        namespace: edge
+  - target: {kind: Gateway, name: edge}
+    patch: |
+      - {op: remove, path: /metadata/annotations}
+      - op: replace
+        path: /spec/listeners
+        value:
+          - name: http
+            protocol: HTTP
+            port: 80
+            allowedRoutes:
+              namespaces: {from: All}
+  - target: {kind: HTTPRoute, name: api}
+    patch: |
+      - {op: replace, path: /spec/parentRefs/0/sectionName, value: http}
+  - target: {kind: HTTPRoute, name: keycloak}
+    patch: |
+      - {op: replace, path: /spec/parentRefs/0/sectionName, value: http}
+  - target: {kind: SecurityPolicy, name: api-jwt}
+    patch: |
+      - {op: replace, path: /spec/jwt/providers/0/issuer, value: "http://localhost:8080/realms/durable-ai"}

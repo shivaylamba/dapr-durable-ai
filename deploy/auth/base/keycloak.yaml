@@ -24,7 +24,10 @@ spec:
     # the pod network, restricted by NetworkPolicy.
     httpEnabled: true
   hostname:
+    # The one public URL. It is what tokens carry as their issuer.
     hostname: https://auth.example.com
+    # Services inside the cluster fetch signing keys over the cluster network.
+    backchannelDynamic: true
   proxy:
     headers: xforwarded
   ingress:

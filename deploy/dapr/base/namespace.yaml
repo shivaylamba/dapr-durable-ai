@@ -4,6 +4,9 @@ metadata:
   name: durable-ai
   labels:
     app.kubernetes.io/part-of: durable-ai
-    pod-security.kubernetes.io/enforce: baseline
+    # The strictest built-in level: non-root, no privilege escalation, all
+    # capabilities dropped, default seccomp profile. It applies to the Dapr
+    # sidecars too (see sidecarDropALLCapabilities in deploy/platform/dapr).
+    pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted

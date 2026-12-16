@@ -1,16 +1,18 @@
 env:
   AUTH_MODE: oidc
-  # Tokens name the URL the client used to reach Keycloak. Locally that is the
-  # `make forward` address. Signing keys are fetched over the cluster network.
-  OIDC_ISSUER: http://localhost:8082/realms/durable-ai
+  # Tokens name the URL the client used to reach Keycloak: locally, the edge
+  # gateway on http://localhost:8080. Signing keys are fetched over the cluster network.
+  OIDC_ISSUER: http://localhost:8080/realms/durable-ai
   OIDC_JWKS_URL: http://keycloak-service.auth.svc.cluster.local:8080/realms/durable-ai/protocol/openid-connect/certs
-  # Presigned upload URLs must be reachable from the developer's machine: `make forward` exposes the store here.
-  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  # Presigned upload URLs must be reachable from the developer's machine. The
+  # edge gateway routes /documents (the bucket) to the in-cluster object store.
+  S3_PUBLIC_ENDPOINT: http://localhost:8080
   CORS_ALLOWED_ORIGINS: http://localhost:5173
 networkPolicy:
-  # Until the edge gateway is installed, allow direct access for port-forwards and tests.
+  # Only the edge gateway's Envoy pods may reach the API port.
   ingressFrom:
-    - ipBlock: {cidr: 0.0.0.0/0}
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}
   egress:
     - to:
         - namespaceSelector:
