@@ -70,6 +70,15 @@ autoscaling:
   # forces a placement rebalance.
   scaleDownStabilizationSeconds: 300
   triggers: []
+  # Optional TriggerAuthentication spec (named after the service) for triggers
+  # that need credentials, e.g. the Kafka user.
+  authentication: {}
+
+metrics:
+  # Create a PodMonitor (needs the Prometheus operator CRDs).
+  podMonitor: false
+  # The app container serves /metrics on its HTTP port.
+  app: true
 
 networkPolicy:
   enabled: true

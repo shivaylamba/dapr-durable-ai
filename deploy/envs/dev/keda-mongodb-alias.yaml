@@ -1,0 +1,11 @@
+# KEDA's MongoDB scaler connects from the keda namespace and, like every
+# driver, follows the member name the dev replica set advertises. See the
+# matching alias in secrets.yaml. Not needed with MongoDB Atlas.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-0
+  namespace: keda
+spec:
+  type: ExternalName
+  externalName: mongodb-0.mongodb.data.svc.cluster.local

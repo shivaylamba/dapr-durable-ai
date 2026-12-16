@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dapr/durabletask-go/workflow"
+	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/time/rate"
 
 	"dapr-durable-ai/pkg/embed"
@@ -20,6 +21,20 @@ import (
 	"dapr-durable-ai/pkg/model"
 	"dapr-durable-ai/pkg/store"
 )
+
+var (
+	chunksEmbedded = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "durableai_chunks_embedded_total", Help: "Chunks sent to the embedding provider, by purpose.",
+	}, []string{"purpose", "model"})
+	embeddingTokens = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "durableai_embedding_tokens_total", Help: "Tokens billed by the embedding provider, by purpose.",
+	}, []string{"purpose", "model"})
+	searches = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "durableai_searches_total", Help: "Knowledge searches by outcome.",
+	}, []string{"outcome"})
+)
+
+func init() { httpx.Registry.MustRegister(chunksEmbedded, embeddingTokens, searches) }
 
 // Service holds the knowledge service's dependencies.
 type Service struct {
@@ -108,6 +123,8 @@ func (s *Service) EmbedBatch(actx workflow.ActivityContext) (any, error) {
 		return nil, err
 	}
 	res.Embedded, res.Tokens = len(texts), tokens
+	chunksEmbedded.WithLabelValues("ingest", provider.Model()).Add(float64(len(texts)))
+	embeddingTokens.WithLabelValues("ingest", provider.Model()).Add(float64(tokens))
 	s.Log.Info("embedded batch", "tenant", in.TenantID, "doc", in.DocID, "from", in.From, "to", in.To,
 		"embedded", res.Embedded, "skipped", res.Skipped, "tokens", tokens, "took_ms", time.Since(start).Milliseconds(),
 		"model", provider.Model(), "task", actx.GetTaskExecutionID())
@@ -174,6 +191,8 @@ func (s *Service) ReembedPage(actx workflow.ActivityContext) (any, error) {
 	if err := s.Store.UpsertChunks(ctx, in.Target, chunks); err != nil {
 		return nil, err
 	}
+	chunksEmbedded.WithLabelValues("backfill", provider.Model()).Add(float64(len(chunks)))
+	embeddingTokens.WithLabelValues("backfill", provider.Model()).Add(float64(tokens))
 	return model.ReembedResult{Count: len(chunks), LastID: chunks[len(chunks)-1].ID, Tokens: tokens}, nil
 }
 
@@ -263,10 +282,16 @@ func (s *Service) Routes(mux *http.ServeMux) {
 		}
 		res, err := s.Search(r.Context(), req)
 		if err != nil {
+			searches.WithLabelValues("error").Inc()
 			s.Log.Error("search failed", "tenant", req.TenantID, "error", err)
 			httpx.Error(w, http.StatusBadGateway, "search is temporarily unavailable")
 			return
 		}
+		outcome := "hit"
+		if len(res.Hits) == 0 {
+			outcome = "empty"
+		}
+		searches.WithLabelValues(outcome).Inc()
 		httpx.JSON(w, http.StatusOK, res)
 	})
 }

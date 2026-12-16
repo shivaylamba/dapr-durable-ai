@@ -20,6 +20,9 @@ dapr:
 resources:
   requests: {cpu: 50m, memory: 64Mi}
 networkPolicy:
+  metricsFrom:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: observability}
   egress:
     # In-cluster development dependencies. Production replaces these with
     # rules for MongoDB Atlas, Civo Object Store and the model providers.
@@ -34,3 +37,14 @@ networkPolicy:
             matchLabels: {kubernetes.io/metadata.name: kafka}
       ports:
         - {port: 9092, protocol: TCP}
+metrics:
+  podMonitor: true
+autoscaling:
+  maxReplicas: 5
+  cooldownPeriod: 60
+  scaleDownStabilizationSeconds: 60
+rollout:
+  # Short canary pauses so local deploys do not take minutes.
+  steps:
+    - setWeight: 50
+    - pause: {duration: 10s}

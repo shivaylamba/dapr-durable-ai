@@ -36,10 +36,11 @@ func Decode(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
 	return dec.Decode(v)
 }
 
-// Health registers liveness and readiness endpoints. Readiness reflects this
+// Health registers the liveness, readiness and metrics endpoints. Readiness reflects this
 // process's own dependencies only. It must not depend on the Dapr sidecar: the
 // sidecar waits for the app to be ready, so that would deadlock start-up.
 func Health(mux *http.ServeMux, ready func(context.Context) error) {
+	mux.Handle("GET /metrics", MetricsHandler())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -63,7 +64,7 @@ func RequireSidecar(token string, next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || r.URL.Path == "/metrics" {
 			next.ServeHTTP(w, r)
 			return
 		}

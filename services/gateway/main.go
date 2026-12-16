@@ -17,6 +17,7 @@ import (
 
 	"github.com/dapr/durabletask-go/workflow"
 	dapr "github.com/dapr/go-sdk/client"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"dapr-durable-ai/pkg/auth"
 	"dapr-durable-ai/pkg/blob"
@@ -77,6 +78,9 @@ func run(ctx context.Context, log *slog.Logger) error {
 
 	hub := api.NewHub()
 	go hub.Run(ctx, st, log)
+	httpx.Registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Name: "durableai_sse_subscribers", Help: "Open research event streams on this replica.",
+	}, func() float64 { return float64(hub.Subscribers()) }))
 
 	a := &api.API{
 		Store: st, Blobs: bl, Hub: hub, Log: log,
