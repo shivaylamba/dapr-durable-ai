@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # docker build -f build/web.Dockerfile .
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 # The lock file pins every transitive dependency, so rebuilds are reproducible.
