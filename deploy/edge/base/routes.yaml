@@ -1,0 +1,76 @@
+# Routes to the API. Requests under /v1 are checked at the edge before they
+# reach the gateway service: the token must be valid, and each tenant has its
+# own request budget. The gateway service verifies the token again itself, so
+# the edge is a first line of defence and not the only one.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+  namespace: durable-ai
+spec:
+  parentRefs: [{name: edge, namespace: edge, sectionName: app}]
+  rules:
+    # Server-sent event streams stay open for as long as a run takes.
+    - matches:
+        - path: {type: RegularExpression, value: "/v1/research/[^/]+/events"}
+      timeouts: {request: 0s}
+      backendRefs: [{name: gateway, port: 80}]
+    - matches:
+        - path: {type: PathPrefix, value: /v1}
+      timeouts: {request: 30s}
+      backendRefs: [{name: gateway, port: 80}]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: api-jwt
+  namespace: durable-ai
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: api}
+  jwt:
+    providers:
+      - name: keycloak
+        issuer: https://auth.example.com/realms/durable-ai
+        audiences: [durable-ai-api]
+        remoteJWKS:
+          uri: http://keycloak-service.auth.svc.cluster.local:8080/realms/durable-ai/protocol/openid-connect/certs
+        # Copied from the verified token for the rate limiter below. The
+        # gateway service does not read this header: it takes the tenant from
+        # the token it verifies itself.
+        claimToHeaders:
+          - {claim: tenant, header: x-edge-tenant}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: api-limits
+  namespace: durable-ai
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: api}
+  rateLimit:
+    type: Global
+    global:
+      rules:
+        # One budget per tenant, shared across every Envoy replica, so one
+        # tenant's burst cannot starve the others.
+        - clientSelectors:
+            - headers:
+                - {name: x-edge-tenant, type: Distinct}
+          limit: {requests: 600, unit: Minute}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: keycloak
+  namespace: auth
+spec:
+  parentRefs: [{name: edge, namespace: edge, sectionName: auth}]
+  rules:
+    # Only what browsers and token clients need. The admin console is not
+    # routed from the internet; administrators reach it with a port-forward.
+    - matches:
+        - path: {type: PathPrefix, value: /realms}
+        - path: {type: PathPrefix, value: /resources}
+      backendRefs: [{name: keycloak-service, port: 8080}]

@@ -15,8 +15,8 @@ patches:
   - target: {kind: Keycloak, name: keycloak}
     patch: |
       - {op: replace, path: /spec/instances, value: 1}
-      # Tokens name the URL the client used. Locally that is the port-forward address.
-      - {op: replace, path: /spec/hostname, value: {strict: false}}
+      # Locally the public URL is the edge gateway's port on the developer's machine.
+      - {op: replace, path: /spec/hostname/hostname, value: "http://localhost:8080"}
       - {op: replace, path: /spec/resources, value: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1280Mi}}}
   - target: {kind: KeycloakRealmImport, name: durable-ai}
     path: users.yaml

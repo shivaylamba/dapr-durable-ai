@@ -1,0 +1,9 @@
+# Local cluster: one replica of each control plane service, small volume.
+global:
+  ha:
+    enabled: false
+  priorityClassName: ""
+dapr_scheduler:
+  cluster:
+    storageSize: 2Gi
+  etcdSpaceQuota: 1500Mi
