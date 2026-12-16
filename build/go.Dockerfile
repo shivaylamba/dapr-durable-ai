@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # One Dockerfile for every Go service: docker build --build-arg SERVICE=ingest -f build/go.Dockerfile .
-FROM golang:1.26 AS build
+FROM golang:1.27 AS build
 ARG SERVICE
 ARG VERSION=dev
 WORKDIR /src
