@@ -56,3 +56,23 @@ func New(c Config) (Provider, error) {
 		return nil, fmt.Errorf("unknown embedding provider %q", c.Provider)
 	}
 }
+
+// Deriver is implemented by providers that can serve another model of the
+// same vendor. The knowledge service uses it to follow the active collection's
+// model, which is what makes a model cutover a data change and not a deploy.
+type Deriver interface {
+	Derive(model string, dim int) Provider
+}
+
+// For returns a provider for the given model and dimension, reusing p when it
+// already matches.
+func For(p Provider, model string, dim int) (Provider, error) {
+	if model == "" || (p.Model() == model && p.Dim() == dim) {
+		return p, nil
+	}
+	d, ok := p.(Deriver)
+	if !ok {
+		return nil, fmt.Errorf("provider %s cannot serve model %q", p.Name(), model)
+	}
+	return d.Derive(model, dim), nil
+}

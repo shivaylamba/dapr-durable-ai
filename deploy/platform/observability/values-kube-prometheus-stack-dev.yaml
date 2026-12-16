@@ -1,0 +1,13 @@
+# Local cluster: single replicas, short retention, no persistent volume.
+prometheus:
+  prometheusSpec:
+    retention: 6h
+    replicas: 1
+    resources:
+      requests: {cpu: 50m, memory: 256Mi}
+      limits: {memory: 1Gi}
+    storageSpec: null
+alertmanager:
+  enabled: false
+grafana:
+  adminPassword: dev-only-grafana

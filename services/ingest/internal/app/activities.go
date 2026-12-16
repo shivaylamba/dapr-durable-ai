@@ -48,6 +48,7 @@ func (a *Activities) Register(r *workflow.Registry) error {
 		r.AddActivityN(model.ActivityDeleteChunks, a.DeleteChunks),
 		r.AddActivityN(model.ActivityDeleteObject, a.DeleteObject),
 		r.AddActivityN(model.ActivityDeleteRecord, a.DeleteDocumentRecord),
+		r.AddActivityN(model.ActivityCutover, a.CutoverActiveCollection),
 	)
 }
 

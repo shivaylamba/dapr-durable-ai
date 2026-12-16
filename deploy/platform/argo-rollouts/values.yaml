@@ -1,0 +1,7 @@
+# Helm values for Argo Rollouts (chart "argo-rollouts" from https://argoproj.github.io/argo-helm).
+controller:
+  replicas: 2
+  metrics:
+    enabled: true
+dashboard:
+  enabled: false

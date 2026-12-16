@@ -39,6 +39,13 @@ func (v *Voyage) Name() string  { return "voyage" }
 func (v *Voyage) Model() string { return v.cfg.Model }
 func (v *Voyage) Dim() int      { return v.cfg.Dim }
 
+// Derive returns a Voyage provider for another model and dimension.
+func (v *Voyage) Derive(model string, dim int) Provider {
+	c := v.cfg
+	c.Model, c.Dim = model, dim
+	return &Voyage{cfg: c, http: v.http}
+}
+
 // StatusError is a non-2xx provider response.
 type StatusError struct {
 	Code int

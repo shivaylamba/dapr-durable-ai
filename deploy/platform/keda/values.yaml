@@ -1,0 +1,13 @@
+# Helm values for KEDA (chart "keda" from https://kedacore.github.io/charts).
+resources:
+  operator:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  metricServer:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+prometheus:
+  operator:
+    enabled: true
+  metricServer:
+    enabled: true

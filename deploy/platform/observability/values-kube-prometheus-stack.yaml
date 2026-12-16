@@ -1,0 +1,35 @@
+# Helm values for kube-prometheus-stack (Prometheus, Alertmanager, Grafana).
+# Chart: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
+fullnameOverride: monitoring
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    replicas: 2
+    # Pick up PodMonitors, ServiceMonitors and rules from every namespace,
+    # not only the ones labelled for this release.
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 250m, memory: 1Gi}
+      limits: {memory: 3Gi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources: {requests: {storage: 50Gi}}
+alertmanager:
+  alertmanagerSpec:
+    replicas: 2
+grafana:
+  defaultDashboardsTimezone: utc
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Tempo
+      type: tempo
+      uid: tempo
+      url: http://tempo.observability.svc.cluster.local:3200
+      access: proxy
