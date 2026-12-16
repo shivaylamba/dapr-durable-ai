@@ -335,6 +335,20 @@ policy: require-context ## Negative tests for access policies, tokens and networ
 ratelimit: ## Per-tenant rate limit at the edge (throttles one dev tenant for a minute)
 	./test/policy/ratelimit.sh
 
+.PHONY: web-smoke
+web-smoke: ## Browser smoke test of the deployed UI with Playwright (BASE_URL, default http://localhost:8080)
+	cd web && BASE_URL=$${BASE_URL:-http://localhost:8080} node e2e/smoke.mjs
+
+.PHONY: chaos
+chaos: require-context ## Failure drills: kill workflow hosts, activity hosts, a Scheduler replica, and hosts during a durable timer
+	./test/chaos/chaos.sh
+
+.PHONY: load
+load: require-context ## k6 load test: mixed reads, research runs and ingestion (creates one load user per tenant first)
+	./test/load/setup-users.sh
+	docker run --rm --network host -v $(CURDIR)/test/load:/scripts:ro grafana/k6:latest run \
+		-e BASE_URL=$${BASE_URL:-http://localhost:8080} /scripts/load.js
+
 .PHONY: status
 status: ## Helm releases, platform resources and pods
 	$(HELM) list -A

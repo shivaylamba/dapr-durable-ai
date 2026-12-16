@@ -2,8 +2,9 @@ name: ingest
 workflowHost: true
 image:
   repository: ghcr.io/owner/durable-ai-ingest
-# A workflow host drains its actors before it stops:
-# preStop >= drainOngoingCallTimeout (30s, see the Dapr Configuration) + 5s + margin.
+# A workflow host keeps running for 40 seconds after it is told to stop, so
+# activities in flight can finish and Dapr can move its workflow actors to
+# other replicas. Anything still cut off is retried: activities are idempotent.
 preStopSeconds: 40
 terminationGracePeriodSeconds: 75
 env:
