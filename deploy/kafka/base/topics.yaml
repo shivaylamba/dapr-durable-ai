@@ -1,0 +1,51 @@
+# Topics are declared, not auto-created, so partition counts and retention are
+# reviewed like any other change.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: documents.events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: events
+spec:
+  # Events are keyed by document ID, so all events for one document stay in
+  # order. The partition count is the ceiling on ingest consumer parallelism.
+  partitions: 12
+  replicas: 3
+  config:
+    retention.ms: "604800000" # 7 days
+    min.insync.replicas: "2"
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: documents.events.dlq
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: events
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    retention.ms: "2592000000" # 30 days: poison messages wait for a human
+    min.insync.replicas: "2"
+---
+# The application's Kafka identity: it may read and write the document topics
+# and use the consumer groups Dapr creates for each app, and nothing else.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: durable-ai
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: events
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource: {type: topic, name: documents., patternType: prefix}
+        operations: [Read, Write, Describe]
+      - resource: {type: group, name: "", patternType: prefix}
+        operations: [Read, Describe]

@@ -37,9 +37,9 @@ const (
 	ActivityDeleteRecord   = "DeleteDocumentRecord"
 	ActivityListTenants    = "ListTenants"
 	ActivitySweepTenant    = "SweepTenant"
-	ActivityEnsureIndex    = "EnsureTargetIndex"   // hosted by the knowledge app
-	ActivityReembedPage    = "ReembedPage"         // hosted by the knowledge app
-	ActivityIndexReady     = "CheckIndexReady"     // hosted by the knowledge app
+	ActivityEnsureIndex    = "EnsureTargetIndex" // hosted by the knowledge app
+	ActivityReembedPage    = "ReembedPage"       // hosted by the knowledge app
+	ActivityIndexReady     = "CheckIndexReady"   // hosted by the knowledge app
 	ActivityCutover        = "CutoverActiveCollection"
 	ActivityPublishDocDone = "PublishDocumentEvent"
 )
@@ -280,3 +280,86 @@ type SearchResponse struct {
 	Model    string      `json:"model"`
 	Reranked bool        `json:"reranked"`
 }
+
+// ---- research runs ----
+
+// Run statuses.
+const (
+	RunQueued           = "queued"
+	RunPlanning         = "planning"
+	RunAwaitingApproval = "awaiting_approval"
+	RunResearching      = "researching"
+	RunCompleted        = "completed"
+	RunFailed           = "failed"
+	RunRejected         = "rejected"  // a human declined the plan
+	RunExpired          = "expired"   // nobody approved the plan in time
+	RunCancelled        = "cancelled" // the user stopped the run
+)
+
+// RunTerminal reports whether a run status is final.
+func RunTerminal(status string) bool {
+	switch status {
+	case RunCompleted, RunFailed, RunRejected, RunExpired, RunCancelled:
+		return true
+	}
+	return false
+}
+
+// Run is one research request and everything the UI needs to show for it.
+// The gateway creates it; the agent app's workflow activities update it.
+type Run struct {
+	ID              string     `bson:"_id" json:"id"`
+	TenantID        string     `bson:"tenant_id" json:"-"`
+	UserID          string     `bson:"user_id" json:"user_id"`
+	SessionID       string     `bson:"session_id" json:"session_id"`
+	Question        string     `bson:"question" json:"question"`
+	Status          string     `bson:"status" json:"status"`
+	RequireApproval bool       `bson:"require_approval" json:"require_approval"`
+	Plan            []string   `bson:"plan,omitempty" json:"plan,omitempty"`
+	Steps           []RunStep  `bson:"steps,omitempty" json:"steps,omitempty"`
+	Answer          string     `bson:"answer,omitempty" json:"answer,omitempty"`
+	Citations       []Citation `bson:"citations,omitempty" json:"citations,omitempty"`
+	Error           string     `bson:"error,omitempty" json:"error,omitempty"`
+	Model           string     `bson:"model,omitempty" json:"model,omitempty"`
+	CreatedAt       time.Time  `bson:"created_at" json:"created_at"`
+	UpdatedAt       time.Time  `bson:"updated_at" json:"updated_at"`
+}
+
+// RunStep is one progress entry.
+type RunStep struct {
+	At      time.Time `bson:"at" json:"at"`
+	Kind    string    `bson:"kind" json:"kind"`
+	Message string    `bson:"message" json:"message"`
+}
+
+// Citation ties a numbered reference in the answer to a stored chunk.
+type Citation struct {
+	N       int    `bson:"n" json:"n"`
+	ChunkID string `bson:"chunk_id" json:"chunk_id"`
+	DocID   string `bson:"doc_id" json:"doc_id"`
+	Source  string `bson:"source" json:"source"`
+	Snippet string `bson:"snippet,omitempty" json:"snippet,omitempty"`
+}
+
+// ResearchInput starts ResearchWorkflow in the agent app. The tenant and user
+// come from the caller's verified token.
+type ResearchInput struct {
+	RunID                  string `json:"run_id"`
+	TenantID               string `json:"tenant_id"`
+	UserID                 string `json:"user_id"`
+	SessionID              string `json:"session_id"`
+	Question               string `json:"question"`
+	RequireApproval        bool   `json:"require_approval"`
+	ApprovalTimeoutSeconds int    `json:"approval_timeout_seconds"`
+}
+
+// ApprovalEvent is the payload of the external event that resumes a run
+// waiting for plan approval.
+type ApprovalEvent struct {
+	Approved bool   `json:"approved"`
+	By       string `json:"by"`
+	Comment  string `json:"comment,omitempty"`
+}
+
+// EventApproval is the external event name ResearchWorkflow waits on.
+const EventApproval = "plan_approval"

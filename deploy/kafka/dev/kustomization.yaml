@@ -1,0 +1,51 @@
+# Local development: one combined controller+broker, no replication, plaintext.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target: {kind: KafkaNodePool, name: broker}
+    patch: |
+      $patch: delete
+      apiVersion: kafka.strimzi.io/v1
+      kind: KafkaNodePool
+      metadata:
+        name: broker
+        namespace: kafka
+  - target: {kind: KafkaUser, name: durable-ai}
+    patch: |
+      $patch: delete
+      apiVersion: kafka.strimzi.io/v1
+      kind: KafkaUser
+      metadata:
+        name: durable-ai
+        namespace: kafka
+  - target: {kind: KafkaNodePool, name: controller}
+    patch: |
+      - {op: replace, path: /spec/replicas, value: 1}
+      - {op: replace, path: /spec/roles, value: [controller, broker]}
+      - {op: replace, path: /spec/storage/volumes/0/size, value: 2Gi}
+      - {op: replace, path: /spec/storage/volumes/0/deleteClaim, value: true}
+      - {op: replace, path: /spec/resources, value: {requests: {cpu: 100m, memory: 768Mi}, limits: {memory: 1Gi}}}
+  - target: {kind: Kafka, name: events}
+    patch: |
+      - op: replace
+        path: /spec/kafka/listeners
+        value: [{name: plain, port: 9092, type: internal, tls: false}]
+      - {op: remove, path: /spec/kafka/authorization}
+      - {op: remove, path: /spec/kafka/rack}
+      - {op: remove, path: /spec/entityOperator/userOperator}
+      - op: replace
+        path: /spec/kafka/config
+        value:
+          default.replication.factor: 1
+          min.insync.replicas: 1
+          offsets.topic.replication.factor: 1
+          transaction.state.log.replication.factor: 1
+          transaction.state.log.min.isr: 1
+          auto.create.topics.enable: false
+  - target: {kind: KafkaTopic}
+    patch: |
+      - {op: replace, path: /spec/replicas, value: 1}
+      - {op: replace, path: /spec/partitions, value: 3}
+      - {op: remove, path: /spec/config/min.insync.replicas}

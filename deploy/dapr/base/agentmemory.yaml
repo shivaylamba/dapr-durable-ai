@@ -1,0 +1,31 @@
+# Conversation memory for the research agent, through the Dapr state API.
+# Only the agent app can read or write it.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: agentmemory
+  namespace: durable-ai
+spec:
+  type: state.mongodb
+  version: v1
+  metadata:
+    - name: server
+      secretKeyRef: {name: mongodb, key: server}
+    - name: username
+      secretKeyRef: {name: mongodb, key: username}
+    - name: password
+      secretKeyRef: {name: mongodb, key: password}
+    - name: databaseName
+      value: durable_ai
+    - name: collectionName
+      value: agent_sessions
+    - name: params
+      value: "?retryWrites=true&authSource=admin"
+    - name: writeConcern
+      value: majority
+    - name: operationTimeout
+      value: 10s
+auth:
+  secretStore: kubernetes
+scopes:
+  - agent

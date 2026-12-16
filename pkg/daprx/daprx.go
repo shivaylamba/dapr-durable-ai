@@ -14,8 +14,8 @@ import (
 	"os"
 	"time"
 
-	dapr "github.com/dapr/go-sdk/client"
 	"github.com/dapr/durabletask-go/workflow"
+	dapr "github.com/dapr/go-sdk/client"
 )
 
 // Connect dials the sidecar, retrying until ctx ends. The app container and

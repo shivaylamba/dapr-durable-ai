@@ -5,7 +5,10 @@ ARG SERVICE
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
+# Behind a TLS-inspecting proxy, pass its CA: --secret id=extra_ca,src=/path/to/ca.pem
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    go mod download
 COPY pkg ./pkg
 COPY services ./services
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \

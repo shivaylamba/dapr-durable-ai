@@ -35,3 +35,30 @@ spec:
     activityConcurrencyLimits:
       - name: EmbedBatch
         maxConcurrent: 24
+---
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: gateway-config
+  namespace: durable-ai
+spec:
+  metrics:
+    enabled: true
+---
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: agent-config
+  namespace: durable-ai
+spec:
+  metrics:
+    enabled: true
+  workflow:
+    maxConcurrentWorkflowInvocations: 100
+    # Each activity is a model call or a tool call. This bounds how many one
+    # replica runs at once; KEDA adds replicas when runs queue up.
+    maxConcurrentActivityInvocations: 16
+    stateRetentionPolicy:
+      completed: 72h
+      failed: 336h
+      terminated: 168h

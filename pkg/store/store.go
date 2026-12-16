@@ -26,7 +26,7 @@ const (
 	CollRuns      = "research_runs"
 	CollSessions  = "agent_sessions"
 
-	activeConfigID  = "active"
+	activeConfigID   = "active"
 	DefaultKnowledge = "knowledge_v1"
 	DefaultIndex     = "knowledge_vector"
 )
@@ -221,6 +221,25 @@ func (s *Store) UpdateDocument(ctx context.Context, tenantID, docID string, set 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// MarkUploaded records a confirmed upload and moves the document to "uploaded".
+// It changes nothing, and reports false, when this exact object version (same
+// ETag) is already uploaded, ingesting or indexed. That makes confirming an
+// upload idempotent: a repeated or concurrent confirmation cannot pull a
+// finished document back to "uploaded". A failed document is always retried.
+func (s *Store) MarkUploaded(ctx context.Context, tenantID, docID, etag string, size int64) (bool, error) {
+	res, err := s.coll(CollDocuments).UpdateOne(ctx,
+		bson.M{"_id": docID, "tenant_id": tenantID, "$or": bson.A{
+			bson.M{"etag": bson.M{"$ne": etag}},
+			bson.M{"status": bson.M{"$in": bson.A{model.DocPending, model.DocFailed}}},
+		}},
+		bson.M{"$set": bson.M{"status": model.DocUploaded, "etag": etag, "size": size, "error": "",
+			"updated_at": time.Now().UTC()}})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
 }
 
 // ClaimIngest records which workflow instance owns ingestion of a document.

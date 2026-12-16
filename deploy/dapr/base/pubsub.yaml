@@ -1,0 +1,56 @@
+# Pub/sub for document events, backed by Kafka. Application code only knows the
+# component name "pubsub": swapping the broker is a change to this file.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: pubsub
+  namespace: durable-ai
+spec:
+  type: pubsub.kafka
+  version: v1
+  metadata:
+    - name: brokers
+      value: events-kafka-bootstrap.kafka.svc.cluster.local:9093
+    - name: authType
+      value: password
+    - name: saslMechanism
+      value: SHA-512
+    - name: saslUsername
+      secretKeyRef: {name: kafka-credentials, key: username}
+    - name: saslPassword
+      secretKeyRef: {name: kafka-credentials, key: password}
+    - name: caCert
+      secretKeyRef: {name: kafka-credentials, key: ca.crt}
+    # Kafka protocol version the client speaks. Kafka 4 no longer accepts the
+    # component's old default.
+    - name: version
+      value: 3.6.0
+    # A new consumer group starts from the oldest retained event, so nothing
+    # published before the first ingest replica came up is skipped.
+    - name: initialOffset
+      value: oldest
+    - name: consumeRetryInterval
+      value: 500ms
+auth:
+  secretStore: kubernetes
+scopes:
+  - gateway
+  - ingest
+---
+# The ingest app receives document events. Dapr uses the app ID as the Kafka
+# consumer group, so replicas of ingest share the partitions between them.
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: ingest-document-events
+  namespace: durable-ai
+spec:
+  pubsubname: pubsub
+  topic: documents.events
+  routes:
+    default: /events/documents
+  # Events the app rejects, or that still fail after the retry policy below,
+  # are parked here instead of blocking the partition.
+  deadLetterTopic: documents.events.dlq
+scopes:
+  - ingest

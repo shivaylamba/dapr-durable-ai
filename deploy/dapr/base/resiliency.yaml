@@ -1,0 +1,43 @@
+# Resiliency for calls that cross a process boundary but are not workflow
+# activities. Workflow steps are retried durably by their own retry policies;
+# layering a second retry here on the same call would multiply attempts, so
+# this file covers only pub/sub delivery and the embedding provider endpoint.
+apiVersion: dapr.io/v1alpha1
+kind: Resiliency
+metadata:
+  name: durable-ai
+  namespace: durable-ai
+spec:
+  policies:
+    timeouts:
+      embedding: 60s
+      search: 20s
+    retries:
+      eventDelivery:
+        policy: exponential
+        maxInterval: 30s
+        maxRetries: 8
+      searchCall:
+        policy: exponential
+        maxInterval: 2s
+        maxRetries: 2
+    circuitBreakers:
+      embeddingProvider:
+        maxRequests: 1
+        interval: 30s
+        timeout: 45s
+        trip: consecutiveFailures >= 5
+  targets:
+    components:
+      pubsub:
+        inbound:
+          retry: eventDelivery
+    apps:
+      knowledge:
+        timeout: search
+        retry: searchCall
+scopes:
+  - gateway
+  - ingest
+  - knowledge
+  - agent
