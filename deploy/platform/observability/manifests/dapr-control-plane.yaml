@@ -1,0 +1,16 @@
+# Scrape the Dapr control plane: Scheduler, Placement, Sentry, Operator, Injector.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: dapr-control-plane
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [dapr-system]
+  selector:
+    matchExpressions:
+      - {key: app, operator: In, values: [dapr-scheduler-server, dapr-placement-server, dapr-sentry, dapr-operator, dapr-sidecar-injector]}
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s

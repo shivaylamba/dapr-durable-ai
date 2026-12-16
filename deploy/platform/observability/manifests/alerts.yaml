@@ -1,0 +1,77 @@
+# Alerts for the workflow platform. Each one names what is wrong and where to
+# look first; the runbook (docs/runbook.md) has a section per alert.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: durable-ai
+  namespace: observability
+spec:
+  groups:
+    - name: durable-ai.workflows
+      rules:
+        - alert: WorkflowFailures
+          expr: sum by (app_id, workflow_name) (increase(dapr_runtime_workflow_execution_count{exported_namespace="durable-ai",status="failed"}[15m])) > 5
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.workflow_name }} is failing in {{ $labels.app_id }}"
+            description: "{{ $value | humanize }} failed runs in 15 minutes. Failed ingestions are marked on the document; check the ingest and knowledge logs for the activity that exhausted its retries."
+        - alert: WorkflowPayloadNearLimit
+          expr: histogram_quantile(0.99, sum by (le, app_id, workflow_name) (rate(dapr_runtime_workflow_payload_size_ratio_bucket{exported_namespace="durable-ai"}[10m]))) > 0.6
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.workflow_name }} payloads are at {{ $value | humanizePercentage }} of the sidecar body limit"
+            description: "Dapr stalls a workflow, without an error, when a dispatch reaches 95% of the limit. Find what started carrying data instead of references."
+        - alert: WorkflowSchedulingSlow
+          expr: histogram_quantile(0.95, sum by (le, app_id) (rate(dapr_runtime_workflow_scheduling_latency_bucket{exported_namespace="durable-ai"}[5m]))) > 5000
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "Workflows in {{ $labels.app_id }} wait {{ $value | humanize }}ms to start"
+            description: "Requested workflows are not being picked up promptly. Check replica count against the autoscaler ceiling, the Scheduler pods, and the state store latency."
+        - alert: WorkflowAccessDenied
+          expr: sum by (app_id, src_app_id, operation) (increase(dapr_runtime_workflow_acl_action_denied_total[10m])) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.src_app_id }} was denied {{ $labels.operation }} on {{ $labels.app_id }}"
+            description: "A workflow access policy refused a cross-app call. Either a deploy is missing a policy rule, or an app is doing something it should not."
+    - name: durable-ai.events
+      rules:
+        - alert: DocumentEventsDropped
+          expr: sum by (topic) (increase(dapr_component_pubsub_ingress_count{exported_namespace="durable-ai",process_status="drop"}[15m])) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "Events on {{ $labels.topic }} were sent to the dead letter topic"
+            description: "The ingest app rejected events as unprocessable. Inspect documents.events.dlq; the reconcile sweep will still pick up any document left in 'uploaded'."
+        - alert: DocumentEventsRetrying
+          expr: sum by (topic) (rate(dapr_component_pubsub_ingress_count{exported_namespace="durable-ai",process_status="retry"}[5m])) > 0.5
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "Events on {{ $labels.topic }} keep being retried"
+            description: "The ingest app cannot schedule workflows. Check its sidecar, the Scheduler and the workflow state store."
+    - name: durable-ai.api
+      rules:
+        - alert: GatewayErrorRate
+          expr: |
+            sum(rate(durableai_http_requests_total{app_kubernetes_io_name="gateway",status=~"5.."}[5m]))
+              / sum(rate(durableai_http_requests_total{app_kubernetes_io_name="gateway"}[5m])) > 0.02
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of API requests are failing"
+            description: "More than 2% of gateway responses are 5xx. 503 means a dependency (broker or workflow engine) refused work; 500 is a bug or the database."
+        - alert: GatewaySlow
+          expr: histogram_quantile(0.95, sum by (le) (rate(durableai_http_request_duration_seconds_bucket{app_kubernetes_io_name="gateway"}[5m]))) > 1
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "API p95 latency is {{ $value | humanizeDuration }}"
+            description: "The API only records intent and starts workflows, so it should answer in tens of milliseconds. Look at MongoDB latency first."
+        - alert: EmbeddingProviderCircuitOpen
+          expr: sum by (app_id, target) (increase(dapr_resiliency_activations_total{exported_namespace="durable-ai",policy="circuitbreaker"}[5m])) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "Circuit breaker opened for {{ $labels.target }}"
+            description: "Calls to the embedding provider are failing fast. Ingestion will retry on its own for up to 30 minutes per batch; searches degrade until the provider recovers."

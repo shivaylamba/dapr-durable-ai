@@ -37,6 +37,12 @@ networkPolicy:
             matchLabels: {kubernetes.io/metadata.name: kafka}
       ports:
         - {port: 9092, protocol: TCP}
+    # Traces to the OpenTelemetry collector.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: observability}
+      ports:
+        - {port: 4317, protocol: TCP}
 metrics:
   podMonitor: true
 autoscaling:

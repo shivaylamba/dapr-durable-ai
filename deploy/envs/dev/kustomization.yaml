@@ -7,6 +7,10 @@ resources:
   - secrets.yaml
   - keda-mongodb-alias.yaml
 patches:
+  # Sample every trace locally.
+  - target: {kind: Configuration}
+    patch: |
+      - {op: replace, path: /spec/tracing/samplingRate, value: "1"}
   - target: {kind: Component, name: workflowstate}
     patch: |
       - op: replace
