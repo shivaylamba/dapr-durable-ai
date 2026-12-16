@@ -1,3 +1,11 @@
+env:
+  # A static site needs none of the backend settings shared by the services.
+  S3_ENDPOINT: null
+  S3_REGION: null
+  S3_BUCKET: null
+  S3_PATH_STYLE: null
+  EMBED_PROVIDER: null
+  LOG_LEVEL: null
 networkPolicy:
   ingressFrom:
     - namespaceSelector:

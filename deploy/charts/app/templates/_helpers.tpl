@@ -103,8 +103,10 @@ spec:
         - name: PORT
           value: {{ .Values.port | quote }}
         {{- range $k, $v := .Values.env }}
+        {{- if not (kindIs "invalid" $v) }}{{/* a null value unsets a shared variable for one service */}}
         - name: {{ $k }}
           value: {{ $v | quote }}
+        {{- end }}
         {{- end }}
         {{- range $k, $v := .Values.secretEnv }}
         - name: {{ $k }}
