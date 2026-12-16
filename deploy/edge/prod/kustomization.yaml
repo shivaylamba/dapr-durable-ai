@@ -1,0 +1,13 @@
+# Production edge: the base (TLS, host-based routing) on Civo's load balancer.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - envoy-proxy.yaml
+  - cluster-issuer.yaml
+patches:
+  - target: {kind: GatewayClass, name: envoy}
+    patch: |
+      - op: add
+        path: /spec/parametersRef
+        value: {group: gateway.envoyproxy.io, kind: EnvoyProxy, name: civo, namespace: envoy-gateway-system}

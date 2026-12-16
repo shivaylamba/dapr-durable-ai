@@ -1,0 +1,8 @@
+# Production: Dapr resources as written in the base (MongoDB Atlas, Kafka with
+# SCRAM over TLS, 10% trace sampling) plus the model providers.
+# Secrets are not in this kustomization: see secrets.example.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../dapr/base
+  - ../../dapr/providers

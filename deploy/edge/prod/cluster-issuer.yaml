@@ -1,0 +1,20 @@
+# Certificates from Let's Encrypt, proven over HTTP through the edge gateway
+# itself. cert-manager reads the annotation on the Gateway and creates the
+# app-tls and auth-tls Secrets its listeners reference. For each challenge it
+# adds a route for /.well-known/acme-challenge/ on the port 80 listener; being
+# more specific, that route wins over the HTTPS redirect.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: platform@example.com
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - {name: edge, namespace: edge, kind: Gateway}

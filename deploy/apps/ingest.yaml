@@ -26,9 +26,8 @@ autoscaling:
   # Intake backlog (Kafka lag) and work in progress (CPU: chunking and writes).
   authentication:
     secretTargetRef:
-      - {parameter: username, name: kafka-credentials, key: username}
-      - {parameter: password, name: kafka-credentials, key: password}
-      - {parameter: ca, name: kafka-credentials, key: ca.crt}
+      - {parameter: password, name: durable-ai, key: password}
+      - {parameter: ca, name: events-cluster-ca-cert, key: ca.crt}
   triggers:
     - type: kafka
       authenticationRef: {name: ingest}
@@ -38,6 +37,7 @@ autoscaling:
         topic: documents.events
         lagThreshold: "50"
         sasl: scram_sha512
+        username: durable-ai
         tls: enable
     - type: cpu
       metricType: Utilization

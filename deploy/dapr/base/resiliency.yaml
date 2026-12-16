@@ -36,6 +36,13 @@ spec:
       knowledge:
         timeout: search
         retry: searchCall
+      # The embedding provider, reached as the "voyage" HTTPEndpoint
+      # (deploy/dapr/providers). No retry here: the calling activity already
+      # has a durable retry policy. The breaker makes a provider outage fail
+      # fast instead of tying up every activity slot on timeouts.
+      voyage:
+        timeout: embedding
+        circuitBreaker: embeddingProvider
 scopes:
   - gateway
   - ingest

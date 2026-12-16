@@ -15,12 +15,15 @@ spec:
       value: password
     - name: saslMechanism
       value: SHA-512
+    # The password and the cluster CA are the Secrets Strimzi creates and
+    # rotates in the kafka namespace. A Kyverno policy keeps copies of them in
+    # this namespace (deploy/platform/policies/sync-kafka-credentials.yaml).
     - name: saslUsername
-      secretKeyRef: {name: kafka-credentials, key: username}
+      value: durable-ai
     - name: saslPassword
-      secretKeyRef: {name: kafka-credentials, key: password}
+      secretKeyRef: {name: durable-ai, key: password}
     - name: caCert
-      secretKeyRef: {name: kafka-credentials, key: ca.crt}
+      secretKeyRef: {name: events-cluster-ca-cert, key: ca.crt}
     # Kafka protocol version the client speaks. Kafka 4 no longer accepts the
     # component's old default.
     - name: version

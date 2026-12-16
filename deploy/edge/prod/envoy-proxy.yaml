@@ -1,0 +1,20 @@
+# How Envoy Gateway runs the proxies behind the "envoy" GatewayClass on Civo.
+# The two annotations tie the load balancer to the reserved IP that DNS points
+# at and to the firewall that only opens 80 and 443. Take both values from
+# `terraform output edge_service_annotations`.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: civo
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 3
+      envoyService:
+        externalTrafficPolicy: Local
+        annotations:
+          kubernetes.civo.com/ipv4-address: "REPLACE_WITH_RESERVED_IP"
+          kubernetes.civo.com/firewall-id: "REPLACE_WITH_FIREWALL_ID"

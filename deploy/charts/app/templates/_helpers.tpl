@@ -6,7 +6,7 @@
 app.kubernetes.io/name: {{ include "app.name" . }}
 app.kubernetes.io/part-of: durable-ai
 app.kubernetes.io/managed-by: {{ .Release.Service }}
-app.kubernetes.io/version: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
+app.kubernetes.io/version: {{ include "app.imageTag" . | quote }}
 {{- end -}}
 
 {{- define "app.selector" -}}
@@ -94,7 +94,7 @@ spec:
   {{- end }}
   containers:
     - name: app
-      image: "{{ required "image.repository is required" .Values.image.repository }}:{{ required "image.tag is required" .Values.image.tag }}"
+      image: "{{ required "image.repository is required" .Values.image.repository }}:{{ include "app.imageTag" . }}"
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       ports:
         - name: http
@@ -155,4 +155,15 @@ spec:
       configMap:
         name: {{ include "app.name" . }}-files
     {{- end }}
+{{- end -}}
+
+
+{{/*
+The image tag: image.tag when set, otherwise this service's entry in the
+environment's images file (deploy/envs/<env>/images.yaml), which the release
+workflow updates and which has the shape `<service>: {tag: "<tag>"}`.
+*/}}
+{{- define "app.imageTag" -}}
+{{- $own := index .Values (include "app.name" .) | default dict -}}
+{{- required "an image tag is required: set image.tag or <service>.tag" (.Values.image.tag | default (get $own "tag")) -}}
 {{- end -}}

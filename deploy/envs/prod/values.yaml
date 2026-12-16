@@ -1,0 +1,42 @@
+# Values applied to every service in production.
+dapr:
+  apiTokenSecret: dapr-api-token
+  appTokenSecret: app-api-token
+metrics:
+  podMonitor: true
+# Application pods run on the workloads node pool (infra/terraform/civo).
+nodeSelector:
+  durable-ai/pool: workloads
+env:
+  S3_ENDPOINT: https://objectstore.lon1.civo.com
+  S3_REGION: LON1
+  S3_BUCKET: durable-ai-documents
+  S3_PATH_STYLE: "true"
+networkPolicy:
+  metricsFrom:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: observability}
+  egress:
+    # Traces to the OpenTelemetry collector.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: observability}
+      ports:
+        - {port: 4317, protocol: TCP}
+    # Kafka (TLS listener).
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kafka}
+      ports:
+        - {port: 9093, protocol: TCP}
+    # MongoDB Atlas, Civo Object Store, Voyage AI and Anthropic are outside the
+    # cluster. A standard NetworkPolicy cannot name them, so this allows TLS
+    # and the Atlas port to public addresses only. The cluster runs Cilium:
+    # deploy/envs/prod/egress-fqdn.yaml narrows it to the exact hostnames.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+        - {port: 443, protocol: TCP}
+        - {port: 27017, protocol: TCP}

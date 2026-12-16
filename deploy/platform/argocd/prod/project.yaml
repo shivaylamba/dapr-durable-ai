@@ -1,0 +1,53 @@
+# The Argo CD project every Application below belongs to. It limits where they
+# may pull from and deploy to.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: durable-ai
+  namespace: argocd
+spec:
+  description: 'The durable AI platform: its operators, configuration and services'
+  sourceRepos:
+  - https://github.com/OWNER/REPO.git
+  - https://dapr.github.io/helm-charts
+  - quay.io/jetstack/charts
+  - registry-1.docker.io/bitnamicharts
+  - https://kyverno.github.io/kyverno
+  - quay.io/strimzi-helm
+  - https://cloudnative-pg.github.io/charts
+  - docker.io/envoyproxy
+  - https://kedacore.github.io/charts
+  - https://argoproj.github.io/argo-helm
+  - ghcr.io/prometheus-community/charts
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: dapr-system
+  - server: https://kubernetes.default.svc
+    namespace: cert-manager
+  - server: https://kubernetes.default.svc
+    namespace: kube-system
+  - server: https://kubernetes.default.svc
+    namespace: kyverno
+  - server: https://kubernetes.default.svc
+    namespace: kafka
+  - server: https://kubernetes.default.svc
+    namespace: cnpg-system
+  - server: https://kubernetes.default.svc
+    namespace: auth
+  - server: https://kubernetes.default.svc
+    namespace: envoy-gateway-system
+  - server: https://kubernetes.default.svc
+    namespace: keda
+  - server: https://kubernetes.default.svc
+    namespace: argo-rollouts
+  - server: https://kubernetes.default.svc
+    namespace: observability
+  - server: https://kubernetes.default.svc
+    namespace: edge
+  - server: https://kubernetes.default.svc
+    namespace: durable-ai
+  - server: https://kubernetes.default.svc
+    namespace: argocd
+  clusterResourceWhitelist:
+  - group: '*'
+    kind: '*'
