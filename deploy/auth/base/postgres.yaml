@@ -1,0 +1,31 @@
+# PostgreSQL for Keycloak, run by CloudNativePG: three instances with
+# synchronous replication and automated failover, on Civo block storage.
+# Backups and WAL archiving to Civo Object Store are configured in the
+# production overlay (deploy/envs/prod), which is where the bucket credentials live.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: keycloak-db
+  namespace: auth
+spec:
+  instances: 3
+  minSyncReplicas: 1
+  maxSyncReplicas: 1
+  primaryUpdateStrategy: unsupervised
+  storage:
+    size: 20Gi
+  bootstrap:
+    initdb:
+      database: keycloak
+      owner: keycloak
+  postgresql:
+    parameters:
+      max_connections: "200"
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: topology.kubernetes.io/zone
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+  monitoring:
+    enablePodMonitor: false

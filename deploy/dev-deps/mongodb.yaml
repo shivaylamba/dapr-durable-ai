@@ -61,14 +61,23 @@ spec:
           resources:
             requests: {cpu: 250m, memory: 1Gi}
             limits: {memory: 3Gi}
+          # All three directories must survive a restart: the data files, the
+          # replica set key file, and the search index. Losing the key file
+          # alone leaves a database that can no longer start.
           volumeMounts:
-            - name: data
-              mountPath: /data/db
+            - {name: data, mountPath: /data/db}
+            - {name: configdb, mountPath: /data/configdb}
+            - {name: mongot, mountPath: /data/mongot}
   volumeClaimTemplates:
-    - metadata:
-        name: data
+    - metadata: {name: data}
       spec:
         accessModes: ["ReadWriteOnce"]
-        resources:
-          requests:
-            storage: 5Gi
+        resources: {requests: {storage: 5Gi}}
+    - metadata: {name: configdb}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: {requests: {storage: 100Mi}}
+    - metadata: {name: mongot}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: {requests: {storage: 2Gi}}

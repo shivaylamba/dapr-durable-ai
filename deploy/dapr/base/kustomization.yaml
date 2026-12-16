@@ -7,3 +7,4 @@ resources:
   - pubsub.yaml
   - agentmemory.yaml
   - resiliency.yaml
+  - access.yaml

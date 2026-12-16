@@ -1,0 +1,56 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default-deny for this service, then only the flows it needs. Service-to-service
+# traffic never targets the app port: it goes sidecar to sidecar on Dapr's
+# internal mTLS port, so that is the only in-namespace ingress allowed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "app.name" . }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "app.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Other Dapr sidecars in this namespace (service invocation, workflows, actors).
+    - from:
+        - podSelector: {}
+      ports:
+        - {port: 50002, protocol: TCP}
+    # The Dapr sidecar injector and operator probe and configure sidecars.
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: dapr-system}
+    {{- with .Values.networkPolicy.metricsFrom }}
+    # Prometheus scrapes the sidecar metrics port.
+    - from: {{- toYaml . | nindent 8 }}
+      ports:
+        - {port: 9090, protocol: TCP}
+    {{- end }}
+    {{- with .Values.networkPolicy.ingressFrom }}
+    # Callers allowed to reach the app port directly (the edge gateway).
+    - from: {{- toYaml . | nindent 8 }}
+      ports:
+        - {port: {{ $.Values.port }}, protocol: TCP}
+    {{- end }}
+  egress:
+    # DNS.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    # The Dapr control plane: Sentry (identity), Placement, Scheduler, Operator.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: dapr-system}
+    # Other Dapr sidecars in this namespace.
+    - to:
+        - podSelector: {}
+      ports:
+        - {port: 50002, protocol: TCP}
+    {{- with .Values.networkPolicy.egress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

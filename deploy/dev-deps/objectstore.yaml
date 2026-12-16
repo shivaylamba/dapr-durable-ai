@@ -14,6 +14,17 @@ stringData:
       "actions":["Admin","Read","Write","List","Tagging"]}]}
 ---
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: objectstore-data
+  namespace: data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: objectstore
@@ -68,7 +79,8 @@ spec:
             - {name: config, mountPath: /etc/seaweedfs, readOnly: true}
       volumes:
         - name: data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: objectstore-data
         - name: config
           secret:
             secretName: objectstore-dev

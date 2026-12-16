@@ -1,0 +1,34 @@
+# Keycloak, managed by the Keycloak operator. It issues the OIDC tokens the
+# gateway verifies. State lives in the CloudNativePG cluster above; the
+# Keycloak pods themselves are stateless and can be replaced freely.
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: auth
+spec:
+  instances: 2
+  image: quay.io/keycloak/keycloak:26.8.3
+  # The stock image is not pre-built for this configuration, so let it build
+  # on start. A custom image with `kc.sh build` baked in would start faster.
+  startOptimized: false
+  db:
+    vendor: postgres
+    host: keycloak-db-rw.auth.svc.cluster.local
+    database: keycloak
+    # CloudNativePG creates this Secret for the database owner.
+    usernameSecret: {name: keycloak-db-app, key: username}
+    passwordSecret: {name: keycloak-db-app, key: password}
+  http:
+    # TLS ends at the edge gateway; inside the cluster traffic is plain HTTP on
+    # the pod network, restricted by NetworkPolicy.
+    httpEnabled: true
+  hostname:
+    hostname: https://auth.example.com
+  proxy:
+    headers: xforwarded
+  ingress:
+    enabled: false
+  resources:
+    requests: {cpu: 250m, memory: 768Mi}
+    limits: {memory: 1536Mi}

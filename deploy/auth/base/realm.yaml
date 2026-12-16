@@ -1,0 +1,75 @@
+# The "durable-ai" realm.
+#
+# Tenancy: each user has a "tenant" attribute, copied into the access token as
+# the "tenant" claim. The user profile sets unmanagedAttributePolicy to
+# ADMIN_EDIT and lists no "tenant" attribute, so only a realm administrator
+# can set it. A user can never change which tenant their token names.
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakRealmImport
+metadata:
+  name: durable-ai
+  namespace: auth
+spec:
+  keycloakCRName: keycloak
+  realm:
+    realm: durable-ai
+    enabled: true
+    sslRequired: external
+    registrationAllowed: false
+    bruteForceProtected: true
+    failureFactor: 10
+    accessTokenLifespan: 300
+    ssoSessionIdleTimeout: 3600
+    roles:
+      realm:
+        - {name: user, description: "May upload documents and run research"}
+        - {name: approver, description: "May approve or reject research plans"}
+    defaultRole:
+      name: default-roles-durable-ai
+    components:
+      org.keycloak.userprofile.UserProfileProvider:
+        - providerId: declarative-user-profile
+          config:
+            kc.user.profile.config:
+              - >-
+                {"attributes":[
+                {"name":"username","displayName":"${username}","validations":{"length":{"min":3,"max":255}},"permissions":{"view":["admin","user"],"edit":["admin","user"]}},
+                {"name":"email","displayName":"${email}","validations":{"email":{},"length":{"max":255}},"permissions":{"view":["admin","user"],"edit":["admin","user"]}},
+                {"name":"firstName","displayName":"${firstName}","permissions":{"view":["admin","user"],"edit":["admin","user"]}},
+                {"name":"lastName","displayName":"${lastName}","permissions":{"view":["admin","user"],"edit":["admin","user"]}}],
+                "groups":[{"name":"user-metadata","displayHeader":"User metadata"}],
+                "unmanagedAttributePolicy":"ADMIN_EDIT"}
+    clients:
+      # The browser app: a public client using the authorization code flow with PKCE.
+      - clientId: durable-ai-web
+        name: Durable AI web app
+        publicClient: true
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        redirectUris: ["https://app.example.com/*"]
+        webOrigins: ["https://app.example.com"]
+        attributes:
+          pkce.code.challenge.method: S256
+          post.logout.redirect.uris: "https://app.example.com/*"
+        # Mappers live on the client rather than in a custom client scope:
+        # declaring realm-level client scopes in an import replaces Keycloak's
+        # built-in ones (basic, profile, email, roles), and tokens would then
+        # lose standard claims such as "sub".
+        protocolMappers:
+          - name: api-audience
+            protocol: openid-connect
+            protocolMapper: oidc-audience-mapper
+            config:
+              included.custom.audience: durable-ai-api
+              access.token.claim: "true"
+              id.token.claim: "false"
+          - name: tenant
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            config:
+              user.attribute: tenant
+              claim.name: tenant
+              jsonType.label: String
+              access.token.claim: "true"
+              id.token.claim: "true"
+              userinfo.token.claim: "false"
