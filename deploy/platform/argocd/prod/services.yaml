@@ -1,0 +1,189 @@
+# Wave 3: the application services. Each is a release of deploy/charts/app.
+# Image tags come from deploy/envs/prod/images.yaml, which the release workflow
+# updates by pull request; merging that pull request is the deployment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: knowledge
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: durable-ai
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: durable-ai
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  source:
+    repoURL: https://github.com/OWNER/REPO.git
+    targetRevision: main
+    path: deploy/charts/app
+    helm:
+      releaseName: knowledge
+      valueFiles:
+      - ../../apps/knowledge.yaml
+      - ../../envs/prod/values.yaml
+      - ../../envs/prod/images.yaml
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ingest
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: durable-ai
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: durable-ai
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  source:
+    repoURL: https://github.com/OWNER/REPO.git
+    targetRevision: main
+    path: deploy/charts/app
+    helm:
+      releaseName: ingest
+      valueFiles:
+      - ../../apps/ingest.yaml
+      - ../../envs/prod/values.yaml
+      - ../../envs/prod/images.yaml
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: agent
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: durable-ai
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: durable-ai
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  source:
+    repoURL: https://github.com/OWNER/REPO.git
+    targetRevision: main
+    path: deploy/charts/app
+    helm:
+      releaseName: agent
+      valueFiles:
+      - ../../apps/agent.yaml
+      - ../../envs/prod/values.yaml
+      - ../../envs/prod/images.yaml
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: durable-ai
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: durable-ai
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  source:
+    repoURL: https://github.com/OWNER/REPO.git
+    targetRevision: main
+    path: deploy/charts/app
+    helm:
+      releaseName: gateway
+      valueFiles:
+      - ../../apps/gateway.yaml
+      - ../../envs/prod/values.yaml
+      - ../../envs/prod/images.yaml
+      - ../../envs/prod/values-gateway.yaml
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: web
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: durable-ai
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: durable-ai
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  source:
+    repoURL: https://github.com/OWNER/REPO.git
+    targetRevision: main
+    path: deploy/charts/app
+    helm:
+      releaseName: web
+      valueFiles:
+      - ../../apps/web.yaml
+      - ../../envs/prod/values.yaml
+      - ../../envs/prod/images.yaml
+      - ../../envs/prod/values-web.yaml

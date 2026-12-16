@@ -1,0 +1,13 @@
+# The root of the app-of-apps. Terraform creates one Application pointing here
+# (infra/terraform/civo/bootstrap.tf); everything else follows from git.
+#
+# Before the first sync, replace the repository placeholder everywhere:
+#   grep -rl 'OWNER/REPO\|ghcr.io/owner' deploy | xargs sed -i 's#OWNER/REPO#<owner>/<repo>#g; s#ghcr.io/owner#ghcr.io/<owner>#g'
+# (image names must be lowercase, so the image placeholder is lowercase too)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - project.yaml
+  - platform.yaml
+  - config.yaml
+  - services.yaml

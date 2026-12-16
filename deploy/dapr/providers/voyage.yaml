@@ -1,0 +1,17 @@
+# Voyage AI as a named HTTP endpoint. The knowledge app calls
+# "invoke voyage/v1/embeddings" on its sidecar; the sidecar adds the API key
+# and applies the resiliency policy. The key never enters the app process.
+apiVersion: dapr.io/v1alpha1
+kind: HTTPEndpoint
+metadata:
+  name: voyage
+  namespace: durable-ai
+spec:
+  baseUrl: https://api.voyageai.com
+  headers:
+    - name: Authorization
+      secretKeyRef: {name: voyage, key: authorization} # "Bearer <key>"
+auth:
+  secretStore: kubernetes
+scopes:
+  - knowledge

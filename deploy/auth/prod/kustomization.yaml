@@ -1,0 +1,26 @@
+# Production identity: the base as written, plus continuous backup of the
+# Keycloak database to Civo Object Store.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - scheduled-backup.yaml
+patches:
+  - target: {kind: Cluster, name: keycloak-db}
+    patch: |
+      - op: add
+        path: /spec/backup
+        value:
+          # WAL segments are archived as they fill, so the database can be
+          # restored to any point in the retention window. (This in-tree
+          # object store integration is being replaced upstream by the Barman
+          # Cloud plugin; move to it when upgrading CloudNativePG.)
+          retentionPolicy: 30d
+          barmanObjectStore:
+            destinationPath: s3://durable-ai-backups/keycloak-db
+            endpointURL: https://objectstore.lon1.civo.com
+            s3Credentials:
+              accessKeyId: {name: backups-objectstore, key: access-key}
+              secretAccessKey: {name: backups-objectstore, key: secret-key}
+            wal: {compression: gzip}
+            data: {compression: gzip}

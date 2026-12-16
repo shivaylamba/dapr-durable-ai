@@ -1,0 +1,73 @@
+# Admission policies for the application namespace, enforced by Kyverno.
+#
+# Only images built and signed by this repository's release workflow may run
+# in durable-ai. Signatures are keyless (Sigstore): the policy checks that the
+# signing identity is the release workflow on the main branch or a version
+# tag, as recorded in the public transparency log.
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-durable-ai-images
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: durable-ai}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: ghcr.io/owner/durable-ai-*
+  validationConfigurations:
+    # Pods are rewritten to run the exact digest that was verified.
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: ^https://github\.com/OWNER/REPO/\.github/workflows/release\.yml@refs/(heads/main|tags/v.+)$
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.release])).all(e, e > 0)
+      message: The image is not signed by this repository's release workflow.
+---
+# Images in durable-ai must come from this project's registry path (or be the
+# Dapr sidecar) and must be pinned to a version tag or digest.
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata:
+  name: durable-ai-image-hygiene
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: durable-ai}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image)
+        + object.spec.?initContainers.orValue([]).map(c, c.image)
+        + object.spec.?ephemeralContainers.orValue([]).map(c, c.image)
+  validations:
+    - expression: >-
+        variables.images.all(i, i.startsWith('ghcr.io/owner/durable-ai-') || i.startsWith('ghcr.io/dapr/'))
+      message: Images in durable-ai must come from ghcr.io/owner/durable-ai-* or ghcr.io/dapr/*.
+    - expression: >-
+        variables.images.all(i, i.contains('@sha256:') || (i.lastIndexOf(':') > i.lastIndexOf('/') && !i.endsWith(':latest')))
+      message: Images must be pinned to a version tag or digest, not ':latest'.

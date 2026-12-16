@@ -1,0 +1,27 @@
+# Cilium-only: restrict egress from the application namespace to the external
+# services it actually uses, by hostname. Applied in addition to the standard
+# NetworkPolicies the chart creates (Cilium enforces the intersection for
+# allow rules that both select the pod, so keep the two in step).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: external-services
+  namespace: durable-ai
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports: [{port: "53", protocol: ANY}]
+          rules:
+            dns: [{matchPattern: "*"}]
+    - toFQDNs:
+        - {matchPattern: "*.mongodb.net"}
+        - {matchName: objectstore.lon1.civo.com}
+        - {matchName: api.voyageai.com}
+        - {matchName: api.anthropic.com}
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}, {port: "27017", protocol: TCP}]

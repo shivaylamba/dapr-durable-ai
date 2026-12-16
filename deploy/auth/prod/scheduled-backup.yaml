@@ -1,0 +1,11 @@
+# A full base backup every night; WAL archiving covers the time in between.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: keycloak-db-nightly
+  namespace: auth
+spec:
+  schedule: "0 0 2 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: keycloak-db

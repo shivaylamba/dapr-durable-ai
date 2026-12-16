@@ -1,0 +1,21 @@
+# The research agent's model, as a Dapr Conversation component. The agent
+# asks for the component named "llm"; which provider and model that is, and
+# the key, are decided here. Conversation is an alpha API in Dapr 1.19: the
+# agent can also call Anthropic directly (LLM_PROVIDER=anthropic).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: llm
+  namespace: durable-ai
+spec:
+  type: conversation.anthropic
+  version: v1
+  metadata:
+    - name: key
+      secretKeyRef: {name: anthropic, key: api-key}
+    - name: model
+      value: claude-opus-5-5
+auth:
+  secretStore: kubernetes
+scopes:
+  - agent

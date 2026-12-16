@@ -1,0 +1,8 @@
+env:
+  AUTH_MODE: oidc
+  OIDC_ISSUER: https://auth.example.com/realms/durable-ai
+  OIDC_JWKS_URL: http://keycloak-service.auth.svc.cluster.local:8080/realms/durable-ai/protocol/openid-connect/certs
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}

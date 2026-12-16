@@ -1,0 +1,13 @@
+# Image tag of every service in this environment.
+# Written by .github/scripts/bump-image-tags.sh from the release workflow;
+# Argo CD deploys what is on the main branch.
+gateway:
+  tag: "0.0.0-unreleased"
+ingest:
+  tag: "0.0.0-unreleased"
+knowledge:
+  tag: "0.0.0-unreleased"
+agent:
+  tag: "0.0.0-unreleased"
+web:
+  tag: "0.0.0-unreleased"
