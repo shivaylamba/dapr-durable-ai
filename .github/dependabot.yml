@@ -1,0 +1,53 @@
+# Dependency updates. One grouped pull request per ecosystem per week keeps
+# the noise down; security updates are opened immediately regardless.
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # services/agent pins its full dependency set in requirements.lock.
+  # Dependabot updates pyproject.toml; regenerate the lock file in the same
+  # pull request.
+  - package-ecosystem: pip
+    directory: /services/agent
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Base images in build/*.Dockerfile.
+  - package-ecosystem: docker
+    directory: /build
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: terraform
+    directory: /infra/terraform/civo
+    schedule:
+      interval: weekly

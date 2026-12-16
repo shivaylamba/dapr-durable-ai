@@ -1,0 +1,44 @@
+# golangci-lint v2 configuration. CI pins the linter version in
+# .github/workflows/ci.yml; it must be built with a Go release at least as new
+# as the one in go.mod.
+version: "2"
+
+run:
+  timeout: 5m
+  # Lint the end-to-end tests too; they only compile with this tag.
+  build-tags:
+    - e2e
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - misspell
+    - nilerr
+    - unconvert
+  settings:
+    staticcheck:
+      # The linter's default selection, minus the QF "quick fix" suggestions:
+      # they are style rewrites, not defects, and should not fail a build.
+      checks:
+        - all
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        - -QF*
+  exclusions:
+    presets:
+      - std-error-handling
+    paths:
+      # Go files that npm packages ship end up inside the module tree.
+      - web
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    paths:
+      - web

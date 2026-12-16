@@ -92,3 +92,20 @@ networkPolicy:
 
 podAnnotations: {}
 podLabels: {}
+
+# Files mounted read-only into the container, each from a ConfigMap key.
+#   configFiles:
+#     /usr/share/nginx/html/config.json: |
+#       {"apiBase": ""}
+configFiles: {}
+
+probes:
+  livenessPath: /healthz
+  readinessPath: /readyz
+
+# The container's user and group. The images in this repository run as 65532.
+runAsUser: 65532
+
+# Scheduling. Use these to pin services to a node pool.
+nodeSelector: {}
+tolerations: []

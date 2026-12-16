@@ -1,0 +1,6 @@
+{
+  "oidcIssuer": "http://localhost:8080/realms/durable-ai",
+  "oidcClientId": "durable-ai-web",
+  "apiBase": "",
+  "uploadProxyOrigins": ["http://localhost:8080"]
+}

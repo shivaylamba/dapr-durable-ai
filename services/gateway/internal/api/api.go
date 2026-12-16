@@ -395,7 +395,7 @@ func (a *API) researchEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Subscribe before reading the snapshot so no update can fall between them.
-	updates, cancel := a.Hub.Subscribe(r.PathValue("id"))
+	updates, cancel := a.Hub.Subscribe(id.TenantID, r.PathValue("id"))
 	defer cancel()
 	run, found := a.run(w, r, id)
 	if !found {

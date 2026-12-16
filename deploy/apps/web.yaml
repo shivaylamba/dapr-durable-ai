@@ -1,0 +1,28 @@
+name: web
+image:
+  repository: ghcr.io/owner/durable-ai-web
+# A static site: no Dapr sidecar, nothing to call but the browser's own origin.
+dapr:
+  enabled: false
+runAsUser: 101
+probes:
+  readinessPath: /healthz
+metrics:
+  app: false
+env:
+  # Origins the browser may connect to besides its own: the identity provider
+  # and the object store that receives presigned uploads.
+  CSP_CONNECT_SRC: "'self' https://auth.example.com https://objectstore.lon1.civo.com"
+configFiles:
+  /usr/share/nginx/html/config.json: |
+    {
+      "oidcIssuer": "https://auth.example.com/realms/durable-ai",
+      "oidcClientId": "durable-ai-web",
+      "apiBase": "",
+      "uploadProxyOrigins": []
+    }
+rollout:
+  enabled: true
+resources:
+  requests: {cpu: 20m, memory: 32Mi}
+  limits: {memory: 128Mi}

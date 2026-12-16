@@ -20,6 +20,19 @@ spec:
       timeouts: {request: 30s}
       backendRefs: [{name: gateway, port: 80}]
 ---
+# Everything else on the app host is the single-page app.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+  namespace: durable-ai
+spec:
+  parentRefs: [{name: edge, namespace: edge, sectionName: app}]
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      backendRefs: [{name: web, port: 80}]
+---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
