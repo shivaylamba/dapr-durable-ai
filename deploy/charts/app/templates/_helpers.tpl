@@ -110,6 +110,7 @@ spec:
         - name: {{ $k }}
           valueFrom: {secretKeyRef: {name: {{ $v.secret }}, key: {{ $v.key }}}}
         {{- end }}
+        {{- if .Values.dapr.enabled }}
         {{- with .Values.dapr.appTokenSecret }}
         - name: APP_API_TOKEN
           valueFrom: {secretKeyRef: {name: {{ . }}, key: token}}
@@ -117,6 +118,7 @@ spec:
         {{- with .Values.dapr.apiTokenSecret }}
         - name: DAPR_API_TOKEN
           valueFrom: {secretKeyRef: {name: {{ . }}, key: token}}
+        {{- end }}
         {{- end }}
       startupProbe:
         httpGet: {path: {{ .Values.probes.livenessPath }}, port: http}
