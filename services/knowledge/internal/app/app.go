@@ -35,7 +35,23 @@ type Service struct {
 func (s *Service) Register(r *workflow.Registry) error {
 	return errors.Join(
 		r.AddActivityN(model.ActivityEmbedBatch, s.EmbedBatch),
+		r.AddActivityN(model.ActivityEnsureIndex, s.EnsureTargetIndex),
+		r.AddActivityN(model.ActivityReembedPage, s.ReembedPage),
+		r.AddActivityN(model.ActivityIndexReady, s.CheckIndexReady),
 	)
+}
+
+// active returns the live knowledge collection and a provider for its model.
+// The collection pointer, not this process's configuration, decides which
+// model is in use: after a backfill flips the pointer, every replica starts
+// embedding with the new model on its next call, with no redeploy.
+func (s *Service) active(ctx context.Context) (model.ActiveConfig, embed.Provider, error) {
+	cfg, err := s.Store.Active(ctx)
+	if err != nil {
+		return cfg, nil, err
+	}
+	p, err := embed.For(s.Provider, cfg.Model, cfg.Dim)
+	return cfg, p, err
 }
 
 // EmbedBatch embeds staged chunks [From, To) of one document version and
@@ -54,6 +70,10 @@ func (s *Service) EmbedBatch(actx workflow.ActivityContext) (any, error) {
 		return nil, fmt.Errorf("invalid embed batch input: tenant=%q range=[%d,%d)", in.TenantID, in.From, in.To)
 	}
 
+	_, provider, err := s.active(ctx)
+	if err != nil {
+		return nil, err
+	}
 	staged, err := s.Store.StagedRange(ctx, in.TenantID, in.DocID, in.ContentHash, in.From, in.To)
 	if err != nil {
 		return nil, err
@@ -64,7 +84,7 @@ func (s *Service) EmbedBatch(actx workflow.ActivityContext) (any, error) {
 		res        model.EmbedResult
 	)
 	for _, ch := range staged {
-		if len(ch.Embedding) == s.Provider.Dim() && ch.Model == s.Provider.Model() {
+		if len(ch.Embedding) == provider.Dim() && ch.Model == provider.Model() {
 			res.Skipped++
 			continue
 		}
@@ -80,18 +100,91 @@ func (s *Service) EmbedBatch(actx workflow.ActivityContext) (any, error) {
 		return nil, err
 	}
 	start := time.Now()
-	vectors, tokens, err := s.Provider.Embed(ctx, texts, embed.KindDocument)
+	vectors, tokens, err := provider.Embed(ctx, texts, embed.KindDocument)
 	if err != nil {
 		return nil, fmt.Errorf("embed %d chunks: %w", len(texts), err)
 	}
-	if err := s.Store.SetEmbeddings(ctx, pendingIDs, vectors, s.Provider.Model()); err != nil {
+	if err := s.Store.SetEmbeddings(ctx, pendingIDs, vectors, provider.Model()); err != nil {
 		return nil, err
 	}
 	res.Embedded, res.Tokens = len(texts), tokens
 	s.Log.Info("embedded batch", "tenant", in.TenantID, "doc", in.DocID, "from", in.From, "to", in.To,
 		"embedded", res.Embedded, "skipped", res.Skipped, "tokens", tokens, "took_ms", time.Since(start).Milliseconds(),
-		"task", actx.GetTaskExecutionID())
+		"model", provider.Model(), "task", actx.GetTaskExecutionID())
 	return res, nil
+}
+
+// EnsureTargetIndex creates the collection and vector index a backfill will
+// fill, and reports which collection is live right now.
+func (s *Service) EnsureTargetIndex(actx workflow.ActivityContext) (any, error) {
+	var in model.EnsureIndexInput
+	if err := actx.GetInput(&in); err != nil {
+		return nil, err
+	}
+	ctx := actx.Context()
+	cur, err := s.Store.Active(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if in.Target == "" || in.Target == cur.Collection || in.Dim <= 0 || in.Model == "" {
+		return nil, fmt.Errorf("invalid backfill target %q (active is %q)", in.Target, cur.Collection)
+	}
+	if err := s.Store.EnsureKnowledge(ctx, in.Target, in.Index, in.Model, in.Dim); err != nil {
+		return nil, err
+	}
+	s.Log.Info("backfill target ready", "target", in.Target, "source", cur.Collection, "model", in.Model, "dim", in.Dim)
+	return model.EnsureIndexResult{Source: cur.Collection}, nil
+}
+
+// ReembedPage copies one page of chunks from the source collection into the
+// target, embedded with the target model. Chunks keep their IDs, so running
+// the same page twice overwrites rather than duplicates.
+func (s *Service) ReembedPage(actx workflow.ActivityContext) (any, error) {
+	var in model.ReembedInput
+	if err := actx.GetInput(&in); err != nil {
+		return nil, err
+	}
+	ctx := actx.Context()
+	provider, err := embed.For(s.Provider, in.Model, in.Dim)
+	if err != nil {
+		return nil, err
+	}
+	chunks, err := s.Store.PageChunks(ctx, in.Source, in.AfterID, in.PageSize, in.Since)
+	if err != nil {
+		return nil, err
+	}
+	if len(chunks) == 0 {
+		return model.ReembedResult{}, nil
+	}
+	texts := make([]string, len(chunks))
+	for i, ch := range chunks {
+		texts[i] = ch.Text
+	}
+	if err := s.Limiter.Wait(ctx); err != nil {
+		return nil, err
+	}
+	vectors, tokens, err := provider.Embed(ctx, texts, embed.KindDocument)
+	if err != nil {
+		return nil, fmt.Errorf("re-embed %d chunks: %w", len(texts), err)
+	}
+	now := time.Now().UTC()
+	for i := range chunks {
+		chunks[i].Embedding, chunks[i].Model, chunks[i].UpdatedAt = vectors[i], provider.Model(), now
+	}
+	if err := s.Store.UpsertChunks(ctx, in.Target, chunks); err != nil {
+		return nil, err
+	}
+	return model.ReembedResult{Count: len(chunks), LastID: chunks[len(chunks)-1].ID, Tokens: tokens}, nil
+}
+
+// CheckIndexReady reports whether a vector index can serve queries yet.
+func (s *Service) CheckIndexReady(actx workflow.ActivityContext) (any, error) {
+	var in model.IndexReadyInput
+	if err := actx.GetInput(&in); err != nil {
+		return nil, err
+	}
+	_, queryable, err := s.Store.SearchIndexStatus(actx.Context(), in.Collection, in.Index)
+	return queryable, err
 }
 
 // Search embeds the query, runs a tenant-filtered vector search, and reranks.
@@ -105,14 +198,14 @@ func (s *Service) Search(ctx context.Context, req model.SearchRequest) (model.Se
 	}
 	req.TopN = min(req.TopN, req.K)
 
-	active, err := s.Store.Active(ctx)
+	active, provider, err := s.active(ctx)
 	if err != nil {
 		return model.SearchResponse{}, err
 	}
 	if err := s.Limiter.Wait(ctx); err != nil {
 		return model.SearchResponse{}, err
 	}
-	vecs, _, err := s.Provider.Embed(ctx, []string{req.Query}, embed.KindQuery)
+	vecs, _, err := provider.Embed(ctx, []string{req.Query}, embed.KindQuery)
 	if err != nil {
 		return model.SearchResponse{}, fmt.Errorf("embed query: %w", err)
 	}
@@ -130,7 +223,7 @@ func (s *Service) Search(ctx context.Context, req model.SearchRequest) (model.Se
 	for i, h := range hits {
 		docs[i] = h.Text
 	}
-	ranked, err := s.Provider.Rerank(ctx, req.Query, docs, req.TopN)
+	ranked, err := provider.Rerank(ctx, req.Query, docs, req.TopN)
 	if err != nil {
 		// Reranking improves precision but is not essential. Degrade to vector
 		// order rather than failing the user's question.

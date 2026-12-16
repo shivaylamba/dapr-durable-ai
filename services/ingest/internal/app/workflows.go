@@ -42,6 +42,7 @@ func Register(r *workflow.Registry) error {
 		r.AddWorkflowN(model.WorkflowIngest, IngestWorkflow),
 		r.AddWorkflowN(model.WorkflowEmbedRange, EmbedRangeWorkflow),
 		r.AddWorkflowN(model.WorkflowDeleteDoc, DeleteDocumentWorkflow),
+		r.AddWorkflowN(model.WorkflowBackfill, BackfillWorkflow),
 	)
 }
 

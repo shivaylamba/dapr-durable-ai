@@ -278,24 +278,30 @@ func (s *Store) DeleteDocumentRecord(ctx context.Context, tenantID, docID string
 	return err
 }
 
-// Tenants returns the distinct tenant IDs that own documents.
-func (s *Store) Tenants(ctx context.Context) ([]string, error) {
-	var out []string
-	err := s.coll(CollDocuments).Distinct(ctx, "tenant_id", bson.M{}).Decode(&out)
-	return out, err
-}
-
-// StuckDocuments returns a tenant's documents that have sat in a non-terminal
-// status since before the cutoff.
-func (s *Store) StuckDocuments(ctx context.Context, tenantID string, before time.Time, limit int) ([]model.Document, error) {
-	cur, err := s.coll(CollDocuments).Find(ctx, bson.M{"tenant_id": tenantID,
-		"status":     bson.M{"$in": bson.A{model.DocUploaded, model.DocIngesting}},
-		"updated_at": bson.M{"$lt": before}}, options.Find().SetLimit(int64(limit)))
+// TenantsPage returns up to limit distinct tenant IDs greater than after, in
+// order. Reconciliation pages through tenants with it.
+func (s *Store) TenantsPage(ctx context.Context, after string, limit int) ([]string, error) {
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"tenant_id": bson.M{"$gt": after}}}},
+		{{Key: "$group", Value: bson.M{"_id": "$tenant_id"}}},
+		{{Key: "$sort", Value: bson.M{"_id": 1}}},
+		{{Key: "$limit", Value: limit}},
+	}
+	cur, err := s.coll(CollDocuments).Aggregate(ctx, pipeline)
 	if err != nil {
 		return nil, err
 	}
-	var out []model.Document
-	return out, cur.All(ctx, &out)
+	var rows []struct {
+		ID string `bson:"_id"`
+	}
+	if err := cur.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.ID
+	}
+	return out, nil
 }
 
 // ---- staging ----
@@ -421,11 +427,15 @@ func (s *Store) VectorSearch(ctx context.Context, cfg model.ActiveConfig, tenant
 }
 
 // PageChunks returns up to limit chunks with _id greater than afterID, in _id
-// order. BackfillWorkflow pages through a collection with it.
-func (s *Store) PageChunks(ctx context.Context, collection, afterID string, limit int) ([]model.Chunk, error) {
+// order, including their vectors' text but not the vectors themselves. With a
+// non-zero since it returns only chunks written at or after that time.
+func (s *Store) PageChunks(ctx context.Context, collection, afterID string, limit int, since time.Time) ([]model.Chunk, error) {
 	filter := bson.M{}
 	if afterID != "" {
 		filter["_id"] = bson.M{"$gt": afterID}
+	}
+	if !since.IsZero() {
+		filter["updated_at"] = bson.M{"$gte": since}
 	}
 	cur, err := s.coll(collection).Find(ctx, filter,
 		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetLimit(int64(limit)).SetProjection(bson.M{"embedding": 0}))
@@ -433,5 +443,17 @@ func (s *Store) PageChunks(ctx context.Context, collection, afterID string, limi
 		return nil, err
 	}
 	var out []model.Chunk
+	return out, cur.All(ctx, &out)
+}
+
+// DocumentsInStatus returns a tenant's documents in one of the given statuses
+// that were last updated before the cutoff.
+func (s *Store) DocumentsInStatus(ctx context.Context, tenantID string, statuses []string, before time.Time, limit int) ([]model.Document, error) {
+	cur, err := s.coll(CollDocuments).Find(ctx, bson.M{"tenant_id": tenantID,
+		"status": bson.M{"$in": statuses}, "updated_at": bson.M{"$lt": before}}, options.Find().SetLimit(int64(limit)))
+	if err != nil {
+		return nil, err
+	}
+	var out []model.Document
 	return out, cur.All(ctx, &out)
 }

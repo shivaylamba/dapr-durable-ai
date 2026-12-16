@@ -14,14 +14,24 @@ import (
 // share vocabulary land close together under cosine similarity. It is not a
 // semantic model. It exists so the whole pipeline, including vector search,
 // runs end to end in CI and on a laptop with no API keys.
-type Local struct{ dim int }
+type Local struct {
+	dim   int
+	model string
+}
+
+// LocalModel is the default model name of the Local provider.
+const LocalModel = "local-hash-v1"
 
 // NewLocal returns a Local provider producing dim-sized vectors.
-func NewLocal(dim int) *Local { return &Local{dim: dim} }
+func NewLocal(dim int) *Local { return &Local{dim: dim, model: LocalModel} }
 
 func (l *Local) Name() string  { return "local" }
-func (l *Local) Model() string { return "local-hash-v1" }
+func (l *Local) Model() string { return l.model }
 func (l *Local) Dim() int      { return l.dim }
+
+// Derive returns a Local provider under another model name and dimension, so
+// a model migration can be rehearsed without a real provider.
+func (l *Local) Derive(model string, dim int) Provider { return &Local{dim: dim, model: model} }
 
 func (l *Local) Embed(_ context.Context, texts []string, _ string) ([][]float32, int, error) {
 	out := make([][]float32, len(texts))

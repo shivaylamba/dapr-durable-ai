@@ -28,20 +28,19 @@ const (
 	WorkflowTenantSweep = "TenantSweepWorkflow"
 	WorkflowResearch    = "ResearchWorkflow"
 
-	ActivityStageChunks    = "StageChunks"
-	ActivityEmbedBatch     = "EmbedBatch" // hosted by the knowledge app
-	ActivityIndexDocument  = "IndexDocument"
-	ActivityMarkFailed     = "MarkDocumentFailed"
-	ActivityDeleteChunks   = "DeleteChunks"
-	ActivityDeleteObject   = "DeleteObject"
-	ActivityDeleteRecord   = "DeleteDocumentRecord"
-	ActivityListTenants    = "ListTenants"
-	ActivitySweepTenant    = "SweepTenant"
-	ActivityEnsureIndex    = "EnsureTargetIndex" // hosted by the knowledge app
-	ActivityReembedPage    = "ReembedPage"       // hosted by the knowledge app
-	ActivityIndexReady     = "CheckIndexReady"   // hosted by the knowledge app
-	ActivityCutover        = "CutoverActiveCollection"
-	ActivityPublishDocDone = "PublishDocumentEvent"
+	ActivityStageChunks   = "StageChunks"
+	ActivityEmbedBatch    = "EmbedBatch" // hosted by the knowledge app
+	ActivityIndexDocument = "IndexDocument"
+	ActivityMarkFailed    = "MarkDocumentFailed"
+	ActivityDeleteChunks  = "DeleteChunks"
+	ActivityDeleteObject  = "DeleteObject"
+	ActivityDeleteRecord  = "DeleteDocumentRecord"
+	ActivityListTenants   = "ListTenants"
+	ActivitySweepTenant   = "SweepTenant"
+	ActivityEnsureIndex   = "EnsureTargetIndex" // hosted by the knowledge app
+	ActivityReembedPage   = "ReembedPage"       // hosted by the knowledge app
+	ActivityIndexReady    = "CheckIndexReady"   // hosted by the knowledge app
+	ActivityCutover       = "CutoverActiveCollection"
 )
 
 // Pub/sub.
@@ -363,3 +362,87 @@ type ApprovalEvent struct {
 
 // EventApproval is the external event name ResearchWorkflow waits on.
 const EventApproval = "plan_approval"
+
+// ---- backfill ----
+
+// BackfillInput starts BackfillWorkflow, which re-embeds the whole knowledge
+// base into a new collection with a new model and then makes it the active one.
+// Only Target, Model and Dim are set by the operator; the rest is carried
+// between continue-as-new generations.
+type BackfillInput struct {
+	Target   string `json:"target"` // new knowledge collection, e.g. "knowledge_v2"
+	Model    string `json:"model"`
+	Dim      int    `json:"dim"`
+	PageSize int    `json:"page_size,omitempty"`
+
+	Source    string    `json:"source,omitempty"`
+	Index     string    `json:"index,omitempty"`
+	AfterID   string    `json:"after_id,omitempty"`
+	Processed int       `json:"processed,omitempty"`
+	StartedAt time.Time `json:"started_at,omitempty"`
+}
+
+// EnsureIndexInput is the EnsureTargetIndex activity input.
+type EnsureIndexInput struct {
+	Target string `json:"target"`
+	Index  string `json:"index"`
+	Model  string `json:"model"`
+	Dim    int    `json:"dim"`
+}
+
+// EnsureIndexResult reports the collection that was active when the backfill began.
+type EnsureIndexResult struct {
+	Source string `json:"source"`
+}
+
+// ReembedInput is the ReembedPage activity input. Since, when set, restricts
+// the page to chunks written at or after that time (the catch-up pass).
+type ReembedInput struct {
+	Source   string    `json:"source"`
+	Target   string    `json:"target"`
+	Model    string    `json:"model"`
+	Dim      int       `json:"dim"`
+	AfterID  string    `json:"after_id"`
+	PageSize int       `json:"page_size"`
+	Since    time.Time `json:"since,omitempty"`
+}
+
+// ReembedResult is the ReembedPage activity output.
+type ReembedResult struct {
+	Count  int    `json:"count"`
+	LastID string `json:"last_id"`
+	Tokens int    `json:"tokens"`
+}
+
+// IndexReadyInput is the CheckIndexReady activity input.
+type IndexReadyInput struct {
+	Collection string `json:"collection"`
+	Index      string `json:"index"`
+}
+
+// BackfillResult is the BackfillWorkflow output.
+type BackfillResult struct {
+	Status    string `json:"status"`
+	Target    string `json:"target"`
+	Previous  string `json:"previous"`
+	Processed int    `json:"processed"`
+	CaughtUp  int    `json:"caught_up"`
+}
+
+// ---- reconcile ----
+
+// SweepInput starts TenantSweepWorkflow.
+type SweepInput struct {
+	TenantID string `json:"tenant_id"`
+}
+
+// SweepResult reports the repairs one tenant sweep made.
+type SweepResult struct {
+	TenantID        string `json:"tenant_id"`
+	Restarted       int    `json:"restarted"`        // stuck ingestions started again
+	DeletesResumed  int    `json:"deletes_resumed"`  // stuck deletions started again
+	AbandonedPurged int    `json:"abandoned_purged"` // upload URLs issued but never used
+}
+
+// JobReconcile is the name of the scheduled job that triggers ReconcileWorkflow.
+const JobReconcile = "reconcile"

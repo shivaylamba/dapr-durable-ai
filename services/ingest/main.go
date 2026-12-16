@@ -4,13 +4,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/dapr/durabletask-go/workflow"
+	dapr "github.com/dapr/go-sdk/client"
 
 	"dapr-durable-ai/pkg/blob"
 	"dapr-durable-ai/pkg/config"
@@ -63,11 +66,12 @@ func run(ctx context.Context, log *slog.Logger) error {
 		ChunkSize:    config.Int("CHUNK_SIZE", 1200),
 		ChunkOverlap: config.Int("CHUNK_OVERLAP", 150),
 	}}
+	events := &app.Events{Log: log}
+	rec := &app.Reconciler{Store: st, Blob: bl, Events: events, Log: log,
+		StuckAfter:     config.Duration("RECONCILE_STUCK_AFTER", 15*time.Minute),
+		AbandonedAfter: config.Duration("RECONCILE_ABANDONED_AFTER", 24*time.Hour)}
 	reg := workflow.NewRegistry()
-	if err := app.Register(reg); err != nil {
-		return err
-	}
-	if err := acts.Register(reg); err != nil {
+	if err := errors.Join(app.Register(reg), acts.Register(reg), rec.Register(reg)); err != nil {
 		return err
 	}
 
@@ -80,12 +84,25 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	events.WF, rec.WF = wf, wf
 	log.Info("workflow worker started")
 
-	events := &app.Events{WF: wf, Log: log}
+	// A recurring job in the Dapr Scheduler triggers reconciliation. Every
+	// replica declares the same job; the Scheduler keeps one and delivers each
+	// trigger to one replica.
+	schedule := config.String("RECONCILE_SCHEDULE", "@every 10m")
+	job := dapr.NewJob(model.JobReconcile, dapr.WithJobSchedule(schedule))
+	job.Overwrite = true
+	if err := dc.ScheduleJob(ctx, job); err != nil {
+		log.Warn("could not schedule the reconcile job; stuck documents will not be repaired automatically", "error", err)
+	} else {
+		log.Info("reconcile job scheduled", "schedule", schedule)
+	}
+
 	mux := http.NewServeMux()
 	httpx.Health(mux, st.Ping)
 	mux.Handle("POST /events/documents", daprx.TopicHandler(log, events.Handle))
+	mux.HandleFunc("POST /job/"+model.JobReconcile, rec.HandleJob)
 
 	return httpx.Serve(ctx, ":"+config.String("PORT", "8080"),
 		httpx.RequireSidecar(os.Getenv("APP_API_TOKEN"), mux), log)

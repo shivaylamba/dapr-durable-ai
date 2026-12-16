@@ -1,0 +1,5 @@
+env:
+  # Short intervals so the reconcile sweep can be watched locally. Production
+  # uses the defaults (every 10 minutes, documents stuck for 15 minutes).
+  RECONCILE_SCHEDULE: "@every 2m"
+  RECONCILE_STUCK_AFTER: 2m
