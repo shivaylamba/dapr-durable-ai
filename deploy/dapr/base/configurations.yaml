@@ -1,0 +1,37 @@
+# One Dapr Configuration per app, because concurrency limits and access rules differ per app.
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: ingest-config
+  namespace: durable-ai
+spec:
+  metrics:
+    enabled: true
+  workflow:
+    # Per-sidecar ceilings: how much one replica takes on at a time.
+    maxConcurrentWorkflowInvocations: 200
+    maxConcurrentActivityInvocations: 32
+    # Finished instances are purged automatically. Business results live in
+    # MongoDB, so history is kept only long enough to debug a run.
+    stateRetentionPolicy:
+      completed: 72h
+      failed: 336h
+      terminated: 168h
+---
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: knowledge-config
+  namespace: durable-ai
+spec:
+  metrics:
+    enabled: true
+  workflow:
+    maxConcurrentActivityInvocations: 32
+    # Fleet-wide cap on concurrent calls to the embedding provider, enforced by
+    # the Dapr Scheduler across every replica. This is the control that keeps
+    # ingestion inside the provider's rate limit no matter how far the
+    # knowledge app scales out.
+    activityConcurrencyLimits:
+      - name: EmbedBatch
+        maxConcurrent: 24

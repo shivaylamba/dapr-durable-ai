@@ -1,0 +1,6 @@
+apiVersion: v2
+name: app
+description: One Dapr-enabled service of the durable AI platform. Every service is a release of this chart.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

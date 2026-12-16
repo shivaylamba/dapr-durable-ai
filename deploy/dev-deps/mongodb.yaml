@@ -1,0 +1,74 @@
+# Development MongoDB: one node, replica set enabled, Atlas Search and Vector
+# Search included (mongot runs in the same container). The replica set is what
+# lets Dapr use it as the actor state store for workflows.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mongodb-dev
+  namespace: data
+type: Opaque
+stringData:
+  username: durable
+  password: dev-only-password
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  namespace: data
+spec:
+  clusterIP: None
+  selector:
+    app: mongodb
+  ports:
+    - name: mongo
+      port: 27017
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  namespace: data
+spec:
+  serviceName: mongodb
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongodb
+  template:
+    metadata:
+      labels:
+        app: mongodb
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: mongodb
+          image: docker.io/mongodb/mongodb-atlas-local:8.2
+          ports:
+            - containerPort: 27017
+              name: mongo
+          env:
+            - name: MONGODB_INITDB_ROOT_USERNAME
+              valueFrom: {secretKeyRef: {name: mongodb-dev, key: username}}
+            - name: MONGODB_INITDB_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: mongodb-dev, key: password}}
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "mongosh --quiet -u \"$MONGODB_INITDB_ROOT_USERNAME\" -p \"$MONGODB_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.runCommand({ping:1}).ok' | grep -q 1"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 8
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 3Gi}
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi

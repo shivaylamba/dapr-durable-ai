@@ -1,0 +1,32 @@
+{{- if .Values.rollout.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+{{- else }}
+apiVersion: apps/v1
+kind: Deployment
+{{- end }}
+metadata:
+  name: {{ include "app.name" . }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "app.selector" . | nindent 6 }}
+  strategy:
+    {{- if .Values.rollout.enabled }}
+    canary:
+      maxSurge: 25%
+      maxUnavailable: 0
+      steps: {{- toYaml .Values.rollout.steps | nindent 8 }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      # Never drop below the running replica count: a workflow host that goes
+      # away takes its actors with it until placement reassigns them.
+      maxUnavailable: 0
+    {{- end }}
+  template: {{- include "app.podTemplate" . | nindent 4 }}

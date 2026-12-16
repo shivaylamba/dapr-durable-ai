@@ -1,0 +1,17 @@
+bin/
+dist/
+*.test
+coverage.out
+.env
+.env.*
+!.env.example
+node_modules/
+web/dist/
+.venv/
+__pycache__/
+*.pyc
+.terraform/
+*.tfstate*
+*.tfvars
+!*.tfvars.example
+.DS_Store

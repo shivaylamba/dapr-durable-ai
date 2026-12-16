@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+  labels:
+    app.kubernetes.io/part-of: durable-ai
+    # Development dependencies only. Production uses MongoDB Atlas and Civo Object Store.
+    durable-ai/tier: dev-deps
