@@ -1,0 +1,92 @@
+# Development object store speaking the S3 API (SeaweedFS, single process).
+# Production points the same settings at Civo Object Store.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: objectstore-dev
+  namespace: data
+type: Opaque
+stringData:
+  access-key: durable-dev
+  secret-key: dev-only-secret-key
+  s3.json: |
+    {"identities":[{"name":"dev","credentials":[{"accessKey":"durable-dev","secretKey":"dev-only-secret-key"}],
+      "actions":["Admin","Read","Write","List","Tagging"]}]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: objectstore
+  namespace: data
+spec:
+  selector:
+    app: objectstore
+  ports:
+    - name: s3
+      port: 9000
+    - name: master
+      port: 9333
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: objectstore
+  namespace: data
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app: objectstore
+  template:
+    metadata:
+      labels:
+        app: objectstore
+    spec:
+      containers:
+        - name: seaweedfs
+          image: docker.io/chrislusf/seaweedfs:4.58
+          args:
+            - server
+            - -dir=/data
+            - -s3
+            - -s3.port=9000
+            - -s3.config=/etc/seaweedfs/s3.json
+            - -volume.max=30
+            - -master.volumeSizeLimitMB=128
+          ports:
+            - {containerPort: 9000, name: s3}
+            - {containerPort: 9333, name: master}
+          readinessProbe:
+            tcpSocket: {port: 9000}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: config, mountPath: /etc/seaweedfs, readOnly: true}
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: config
+          secret:
+            secretName: objectstore-dev
+            items: [{key: s3.json, path: s3.json}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: objectstore-bucket
+  namespace: data
+spec:
+  backoffLimit: 30
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-bucket
+          image: docker.io/chrislusf/seaweedfs:4.58
+          command: ["/bin/sh", "-c"]
+          args:
+            - echo "s3.bucket.create -name documents" | weed shell -master=objectstore.data.svc.cluster.local:9333 2>&1 | tee /tmp/out; ! grep -qi "error" /tmp/out || grep -qi "exist" /tmp/out

@@ -1,0 +1,45 @@
+# The actor state store. Dapr Workflow keeps every instance's history, inbox
+# and status here, so its durability is the durability of every workflow.
+#
+# All apps that take part in a workflow must share this component: a workflow
+# in "ingest" calls an activity in "knowledge", and both sidecars read and
+# write the same instance.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: workflowstate
+  namespace: durable-ai
+spec:
+  type: state.mongodb
+  version: v1
+  metadata:
+    - name: host
+      value: mongodb-0.mongodb.data.svc.cluster.local:27017
+    - name: username
+      secretKeyRef: {name: mongodb, key: username}
+    - name: password
+      secretKeyRef: {name: mongodb, key: password}
+    - name: databaseName
+      value: dapr_workflow
+    - name: collectionName
+      value: workflow_state
+    - name: params
+      # The component requires a replica set connection: workflow state changes are transactions.
+      value: "?replicaSet=mongodb-0&authSource=admin"
+    # Acknowledge writes only once a majority of the replica set has them.
+    # A workflow step must not be lost to a primary failover.
+    - name: writeConcern
+      value: majority
+    - name: readConcern
+      value: majority
+    - name: operationTimeout
+      value: 15s
+    - name: actorStateStore
+      value: "true"
+auth:
+  secretStore: kubernetes
+scopes:
+  - gateway
+  - ingest
+  - knowledge
+  - agent

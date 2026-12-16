@@ -1,0 +1,82 @@
+# Defaults for one service. Per-service values live in deploy/apps/<name>.yaml,
+# per-environment overrides in deploy/envs/<env>/.
+
+name: ""            # service name; also the Dapr app ID
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicas: 2
+port: 8080
+
+# Workflow hosts hold actors. They need time to hand work over before they stop.
+workflowHost: false
+
+dapr:
+  enabled: true
+  config: ""        # name of the dapr.io Configuration; defaults to <name>-config
+  appProtocol: http
+  logLevel: info
+  apiTokenSecret: ""   # Secret with key "token": apps must present it to call the sidecar API
+  appTokenSecret: ""   # Secret with key "token": the sidecar presents it when it calls the app
+  maxBodySize: ""      # e.g. 8Mi. Leave empty for the 4Mi default
+  sidecar:
+    cpuRequest: 100m
+    cpuLimit: 500m
+    memoryRequest: 128Mi
+    memoryLimit: 512Mi
+
+env: {}              # plain environment variables
+secretEnv: {}        # NAME: {secret: <secret name>, key: <key>}
+
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {memory: 512Mi}
+
+# Seconds the pod keeps serving after it is told to stop, before SIGTERM.
+# Covers endpoint propagation and, for workflow hosts, actor rebalancing.
+preStopSeconds: 5
+terminationGracePeriodSeconds: 30
+
+pdb:
+  enabled: true
+  maxUnavailable: 1
+
+topologySpread:
+  enabled: true
+  zoneKey: topology.kubernetes.io/zone
+
+service:
+  enabled: true      # ClusterIP for the app port. Service-to-service calls go through Dapr, not this.
+
+# Progressive delivery with Argo Rollouts. Only for stateless services.
+rollout:
+  enabled: false
+  steps:
+    - setWeight: 10
+    - pause: {duration: 2m}
+    - setWeight: 50
+    - pause: {duration: 2m}
+
+# KEDA autoscaling. Triggers are passed through as written.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  pollingInterval: 15
+  cooldownPeriod: 300
+  # Scale-in is deliberately slow for workflow hosts: every removed replica
+  # forces a placement rebalance.
+  scaleDownStabilizationSeconds: 300
+  triggers: []
+
+networkPolicy:
+  enabled: false
+  # Extra egress rules, e.g. to MongoDB Atlas or the object store.
+  egress: []
+  # Pods (by namespace/pod label) allowed to reach the app port directly, e.g. the gateway controller.
+  ingressFrom: []
+
+podAnnotations: {}
+podLabels: {}

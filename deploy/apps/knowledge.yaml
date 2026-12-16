@@ -1,0 +1,17 @@
+name: knowledge
+workflowHost: true
+image:
+  repository: ghcr.io/owner/durable-ai-knowledge
+preStopSeconds: 40
+terminationGracePeriodSeconds: 75
+env:
+  MONGODB_DB: durable_ai
+  EMBED_PROVIDER: voyage
+  EMBED_MODEL: voyage-3.5
+  RERANK_MODEL: rerank-2.5
+  EMBED_DIM: "1024"
+secretEnv:
+  MONGODB_URI: {secret: mongodb, key: uri}
+resources:
+  requests: {cpu: 200m, memory: 256Mi}
+  limits: {memory: 768Mi}

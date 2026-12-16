@@ -1,0 +1,19 @@
+# Values applied to every service in the dev environment (local k3d cluster).
+image:
+  tag: dev
+  pullPolicy: IfNotPresent
+replicas: 2
+topologySpread:
+  zoneKey: kubernetes.io/hostname
+env:
+  S3_ENDPOINT: http://objectstore.data.svc.cluster.local:9000
+  S3_PATH_STYLE: "true"
+  # No API keys needed: deterministic local embeddings.
+  EMBED_PROVIDER: local
+  LOG_LEVEL: debug
+dapr:
+  sidecar:
+    cpuRequest: 50m
+    memoryRequest: 96Mi
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
