@@ -1,0 +1,53 @@
+# Who may start, signal or stop which workflows, and call which activities,
+# across apps. Policies are allow-lists enforced by the sidecar of the app
+# being called, and they rely on the mTLS identity of the caller: an app
+# cannot claim to be another app.
+#
+# Once any policy is loaded for an app, everything not listed is denied.
+# Calls an app makes to its own workflows and activities are always allowed.
+apiVersion: dapr.io/v1alpha1
+kind: WorkflowAccessPolicy
+metadata:
+  name: agent-workflows
+  namespace: durable-ai
+scopes:
+  - agent
+spec:
+  rules:
+    # The gateway starts research runs, delivers approval decisions, cancels
+    # runs and reads their status. Nothing else may touch them.
+    - callers:
+        - appID: gateway
+      workflows:
+        - name: ResearchWorkflow
+          operations: [schedule, raise, terminate, get]
+---
+apiVersion: dapr.io/v1alpha1
+kind: WorkflowAccessPolicy
+metadata:
+  name: knowledge-activities
+  namespace: durable-ai
+scopes:
+  - knowledge
+spec:
+  rules:
+    # Only ingestion workflows may spend embedding quota.
+    - callers:
+        - appID: ingest
+      activities:
+        - name: EmbedBatch
+        - name: EnsureTargetIndex
+        - name: ReembedPage
+        - name: CheckIndexReady
+---
+# Ingestion workflows are started only by the ingest app itself, in response
+# to events. No other app may schedule, signal or stop them.
+apiVersion: dapr.io/v1alpha1
+kind: WorkflowAccessPolicy
+metadata:
+  name: ingest-workflows
+  namespace: durable-ai
+scopes:
+  - ingest
+spec:
+  rules: []

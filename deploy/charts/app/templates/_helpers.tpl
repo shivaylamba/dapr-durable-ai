@@ -105,6 +105,10 @@ spec:
         - name: APP_API_TOKEN
           valueFrom: {secretKeyRef: {name: {{ . }}, key: token}}
         {{- end }}
+        {{- with .Values.dapr.apiTokenSecret }}
+        - name: DAPR_API_TOKEN
+          valueFrom: {secretKeyRef: {name: {{ . }}, key: token}}
+        {{- end }}
       startupProbe:
         httpGet: {path: /healthz, port: http}
         periodSeconds: 2

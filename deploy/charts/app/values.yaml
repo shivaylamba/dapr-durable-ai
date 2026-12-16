@@ -72,11 +72,14 @@ autoscaling:
   triggers: []
 
 networkPolicy:
-  enabled: false
-  # Extra egress rules, e.g. to MongoDB Atlas or the object store.
+  enabled: true
+  # Extra egress rules (raw NetworkPolicy egress entries): databases, brokers,
+  # object storage, external APIs.
   egress: []
-  # Pods (by namespace/pod label) allowed to reach the app port directly, e.g. the gateway controller.
+  # Peers allowed to reach the app port directly, e.g. the edge gateway.
   ingressFrom: []
+  # Peers allowed to scrape sidecar metrics.
+  metricsFrom: []
 
 podAnnotations: {}
 podLabels: {}

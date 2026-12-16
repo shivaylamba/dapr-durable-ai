@@ -1,0 +1,22 @@
+# Local development: one PostgreSQL instance, one Keycloak, plain HTTP, test users.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target: {kind: Cluster, name: keycloak-db}
+    patch: |
+      - {op: replace, path: /spec/instances, value: 1}
+      - {op: remove, path: /spec/minSyncReplicas}
+      - {op: remove, path: /spec/maxSyncReplicas}
+      - {op: replace, path: /spec/storage/size, value: 1Gi}
+      - {op: replace, path: /spec/affinity, value: {enablePodAntiAffinity: false}}
+      - {op: replace, path: /spec/resources, value: {requests: {cpu: 50m, memory: 192Mi}, limits: {memory: 512Mi}}}
+  - target: {kind: Keycloak, name: keycloak}
+    patch: |
+      - {op: replace, path: /spec/instances, value: 1}
+      # Tokens name the URL the client used. Locally that is the port-forward address.
+      - {op: replace, path: /spec/hostname, value: {strict: false}}
+      - {op: replace, path: /spec/resources, value: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1280Mi}}}
+  - target: {kind: KeycloakRealmImport, name: durable-ai}
+    path: users.yaml

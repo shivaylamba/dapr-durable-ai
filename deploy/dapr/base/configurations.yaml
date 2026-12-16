@@ -5,6 +5,10 @@ metadata:
   name: ingest-config
   namespace: durable-ai
 spec:
+  # Service invocation: no app may call this one.
+  accessControl:
+    defaultAction: deny
+    trustDomain: public
   metrics:
     enabled: true
   workflow:
@@ -24,6 +28,19 @@ metadata:
   name: knowledge-config
   namespace: durable-ai
 spec:
+  # Service invocation: only the agent may call this app, and only to search.
+  accessControl:
+    defaultAction: deny
+    trustDomain: public
+    policies:
+      - appId: agent
+        namespace: durable-ai
+        trustDomain: public
+        defaultAction: deny
+        operations:
+          - name: /search
+            httpVerb: ["POST"]
+            action: allow
   metrics:
     enabled: true
   workflow:
@@ -42,6 +59,10 @@ metadata:
   name: gateway-config
   namespace: durable-ai
 spec:
+  # Service invocation: no app may call this one.
+  accessControl:
+    defaultAction: deny
+    trustDomain: public
   metrics:
     enabled: true
 ---
@@ -51,6 +72,10 @@ metadata:
   name: agent-config
   namespace: durable-ai
 spec:
+  # Service invocation: no app may call this one.
+  accessControl:
+    defaultAction: deny
+    trustDomain: public
   metrics:
     enabled: true
   workflow:

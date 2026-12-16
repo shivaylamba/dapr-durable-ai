@@ -1,6 +1,31 @@
 env:
-  # No identity provider needed for the first local run. Keycloak replaces this in deploy/envs/dev-auth.
-  AUTH_MODE: dev
+  AUTH_MODE: oidc
+  # Tokens name the URL the client used to reach Keycloak. Locally that is the
+  # `make forward` address. Signing keys are fetched over the cluster network.
+  OIDC_ISSUER: http://localhost:8082/realms/durable-ai
+  OIDC_JWKS_URL: http://keycloak-service.auth.svc.cluster.local:8080/realms/durable-ai/protocol/openid-connect/certs
   # Presigned upload URLs must be reachable from the developer's machine: `make forward` exposes the store here.
   S3_PUBLIC_ENDPOINT: http://localhost:9000
   CORS_ALLOWED_ORIGINS: http://localhost:5173
+networkPolicy:
+  # Until the edge gateway is installed, allow direct access for port-forwards and tests.
+  ingressFrom:
+    - ipBlock: {cidr: 0.0.0.0/0}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: data}
+      ports:
+        - {port: 27017, protocol: TCP}
+        - {port: 9000, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kafka}
+      ports:
+        - {port: 9092, protocol: TCP}
+    # Keycloak, for token signing keys.
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: auth}
+      ports:
+        - {port: 8080, protocol: TCP}

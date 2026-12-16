@@ -1,0 +1,29 @@
+# Development users in two tenants, for local runs and the end-to-end suite.
+# Never apply this outside a throwaway cluster.
+- op: add
+  path: /spec/realm/users
+  value:
+    - username: alice
+      email: alice@acme.test
+      firstName: Alice
+      lastName: Acme
+      enabled: true
+      emailVerified: true
+      attributes: {tenant: ["acme"]}
+      realmRoles: [default-roles-durable-ai, user, approver]
+      credentials: [{type: password, value: alice-dev-password, temporary: false}]
+    - username: bob
+      email: bob@globex.test
+      firstName: Bob
+      lastName: Globex
+      enabled: true
+      emailVerified: true
+      attributes: {tenant: ["globex"]}
+      realmRoles: [default-roles-durable-ai, user]
+      credentials: [{type: password, value: bob-dev-password, temporary: false}]
+# The end-to-end suite logs in with the password grant. Production keeps it off.
+- {op: replace, path: /spec/realm/clients/0/directAccessGrantsEnabled, value: true}
+- {op: replace, path: /spec/realm/clients/0/redirectUris, value: ["http://localhost:5173/*", "http://localhost:8080/*"]}
+- {op: replace, path: /spec/realm/clients/0/webOrigins, value: ["http://localhost:5173", "http://localhost:8080"]}
+- {op: replace, path: /spec/realm/clients/0/attributes/post.logout.redirect.uris, value: "http://localhost:5173/*##http://localhost:8080/*"}
+- {op: replace, path: /spec/realm/sslRequired, value: none}

@@ -3,12 +3,13 @@
 // Package e2e drives the deployed platform through its public API only.
 //
 //	E2E_BASE_URL   gateway URL (default http://127.0.0.1:8081)
-//	E2E_AUTH       "dev" (default) or "keycloak"
-//	E2E_KEYCLOAK_TOKEN_URL, E2E_CLIENT_ID   for keycloak: token endpoint and public client
+//	E2E_AUTH       "keycloak" (default) or "dev" (gateway running with AUTH_MODE=dev)
+//	E2E_KEYCLOAK_URL, E2E_CLIENT_ID   Keycloak base URL and public client
 //	E2E_USER_A / E2E_PASS_A, E2E_USER_B / E2E_PASS_B   two users in two different tenants
 //
-// Every run writes documents containing a random marker word and asks about
-// that marker, so assertions hold no matter what the tenants already contain.
+// The defaults match the dev environment (deploy/auth/dev). Every run writes
+// documents containing a random marker word and asks about that marker, so
+// assertions hold no matter what the tenants already contain.
 package e2e
 
 import (
@@ -16,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -43,14 +45,24 @@ type client struct {
 	name  string
 }
 
+var (
+	authMode    = env("E2E_AUTH", "keycloak")
+	keycloakURL = env("E2E_KEYCLOAK_URL", "http://localhost:8082")
+	realmURL    = keycloakURL + "/realms/" + env("E2E_REALM", "durable-ai")
+	users       = map[string][2]string{
+		"A": {env("E2E_USER_A", "alice"), env("E2E_PASS_A", "alice-dev-password")},
+		"B": {env("E2E_USER_B", "bob"), env("E2E_PASS_B", "bob-dev-password")},
+	}
+)
+
 func tokenFor(t *testing.T, who string) string {
 	t.Helper()
-	if env("E2E_AUTH", "dev") == "dev" {
+	if authMode == "dev" {
 		return map[string]string{"A": "dev:e2e-acme:alice", "B": "dev:e2e-globex:bob"}[who]
 	}
 	form := url.Values{"grant_type": {"password"}, "client_id": {env("E2E_CLIENT_ID", "durable-ai-web")},
-		"username": {os.Getenv("E2E_USER_" + who)}, "password": {os.Getenv("E2E_PASS_" + who)}, "scope": {"openid"}}
-	res, err := http.PostForm(os.Getenv("E2E_KEYCLOAK_TOKEN_URL"), form)
+		"username": {users[who][0]}, "password": {users[who][1]}, "scope": {"openid"}}
+	res, err := http.PostForm(realmURL+"/protocol/openid-connect/token", form)
 	if err != nil {
 		t.Fatalf("token request: %v", err)
 	}
@@ -66,7 +78,24 @@ func tokenFor(t *testing.T, who string) string {
 	return out.AccessToken
 }
 
-func newClient(t *testing.T, who string) *client { return &client{t: t, token: tokenFor(t, who), name: who} }
+func claims(t *testing.T, token string) map[string]any {
+	t.Helper()
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		t.Fatalf("not a JWT")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	_ = json.Unmarshal(raw, &c)
+	return c
+}
+
+func newClient(t *testing.T, who string) *client {
+	return &client{t: t, token: tokenFor(t, who), name: who}
+}
 
 func (c *client) do(method, path string, body any) (int, []byte) {
 	c.t.Helper()
@@ -303,11 +332,15 @@ func TestIngestResearchAndIsolation(t *testing.T) {
 				}
 			}
 			for _, tc := range []struct{ method, path string }{
-				{"POST", "/v1/research/" + final.ID + "/approval"}, {"DELETE", "/v1/research/" + final.ID},
+				{"DELETE", "/v1/research/" + final.ID},
 				{"DELETE", "/v1/documents/" + doc.ID}, {"POST", "/v1/documents/" + doc.ID + "/complete"}} {
-				if code, _ := b.do(tc.method, tc.path, map[string]any{"approved": true}); code != 404 {
+				if code, _ := b.do(tc.method, tc.path, nil); code != 404 {
 					t.Errorf("tenant B %s %s = %d, want 404", tc.method, tc.path, code)
 				}
+			}
+			// 404 if the caller may approve in their own tenant, 403 if they may not approve at all.
+			if code, _ := b.do("POST", "/v1/research/"+final.ID+"/approval", map[string]any{"approved": true}); code != 404 && code != 403 {
+				t.Errorf("tenant B approving tenant A's run = %d, want 403 or 404", code)
 			}
 		})
 
@@ -388,6 +421,73 @@ func TestValidation(t *testing.T) {
 	for _, tc := range cases {
 		if code, body := a.do("POST", tc.path, tc.body); code != tc.want {
 			t.Errorf("POST %s %v = %d, want %d: %s", tc.path, tc.body, code, tc.want, body)
+		}
+	}
+}
+
+// Approval is a role, not a default: a user without it cannot approve even
+// their own run.
+func TestApprovalRequiresTheApproverRole(t *testing.T) {
+	if authMode != "keycloak" {
+		t.Skip("needs Keycloak roles")
+	}
+	b := newClient(t, "B") // has the "user" role only
+	waiting, _ := b.ask(map[string]any{"question": "anything at all?", "require_approval": true}, "awaiting_approval")
+	if code, _ := b.do("POST", "/v1/research/"+waiting.ID+"/approval", map[string]any{"approved": true}); code != 403 {
+		t.Errorf("non-approver approving their own run: got %d, want 403", code)
+	}
+	b.must("DELETE", "/v1/research/"+waiting.ID, nil, 202, nil)
+}
+
+// A user's tenant comes from a Keycloak attribute only an administrator may
+// set. If users could edit it, they could mint themselves a token for any
+// tenant, and every isolation check in the platform would be worthless.
+func TestUserCannotChangeOwnTenant(t *testing.T) {
+	if authMode != "keycloak" {
+		t.Skip("needs Keycloak")
+	}
+	token := tokenFor(t, "A")
+	before, _ := claims(t, token)["tenant"].(string)
+	if before == "" {
+		t.Fatal("token has no tenant claim")
+	}
+	body, _ := json.Marshal(map[string]any{"username": users["A"][0], "email": "alice@acme.test", "firstName": "Alice",
+		"lastName": "Acme", "attributes": map[string][]string{"tenant": {"globex"}}})
+	req, _ := http.NewRequest("POST", realmURL+"/account/", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	t.Logf("self-service attempt to change tenant: HTTP %d", res.StatusCode)
+	if res.StatusCode == 401 || res.StatusCode == 403 {
+		t.Log("the account API refused the token outright; the attribute policy was not reached")
+	}
+	if after, _ := claims(t, tokenFor(t, "A"))["tenant"].(string); after != before {
+		t.Fatalf("user changed their own tenant from %q to %q", before, after)
+	}
+}
+
+// A token signed by someone else, or meant for another audience, is refused
+// even if its claims look right.
+func TestRejectsForgedToken(t *testing.T) {
+	// Header and payload of a plausible token with the signature of nothing.
+	forged := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT","kid":"nope"}`)) + "." +
+		base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"`+realmURL+`","aud":"durable-ai-api","sub":"x","tenant":"acme","exp":4102444800}`)) + "." +
+		base64.RawURLEncoding.EncodeToString([]byte("not-a-signature"))
+	for name, tok := range map[string]string{"forged signature": forged,
+		"alg none": base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`)) + "." + strings.Split(forged, ".")[1] + "."} {
+		req, _ := http.NewRequest("GET", base+"/v1/documents", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 401 {
+			t.Errorf("%s: got %d, want 401", name, res.StatusCode)
 		}
 	}
 }
